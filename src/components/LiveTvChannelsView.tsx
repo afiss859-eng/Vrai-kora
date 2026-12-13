@@ -18,6 +18,11 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
   const [activeChannel, setActiveChannel] = useState<TvChannelItem | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
+  const [failedLogos, setFailedLogos] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setFailedLogos(new Set());
+  }, [channels]);
 
   const groups = useMemo(() => {
     const set = new Set<string>(['Toutes']);
@@ -85,14 +90,14 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-7">
-      {/* Region & Live Header Bar */}
+      {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#14E3A2]/35 bg-[#14E3A2]/10 text-[#14E3A2]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#FF5533]/35 bg-[#FF5533]/12 text-[#FF6F52]">
             <Globe className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-white sm:text-2xl">Chaînes TV en Direct</h1>
+            <h1 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-2xl">Chaînes TV en Direct</h1>
             <p className="text-xs text-zinc-400 font-mono-nums">
               Francophonie · Direct · {currentTimeStr} · Flux HLS publics
             </p>
@@ -102,19 +107,19 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
         <button
           type="button"
           onClick={onRefresh}
-          className="min-h-[38px] rounded-full border border-white/10 bg-[#16181F] px-4 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#14E3A2] hover:text-[#14E3A2]"
+          className="min-h-[38px] shrink-0 rounded-lg border border-white/10 bg-[#131214] px-4 py-1.5 text-xs font-semibold text-[#F4EFE6] transition-colors hover:border-[#FF5533]/60 hover:text-[#FF6F52] whitespace-nowrap"
         >
           Actualiser la grille
         </button>
       </div>
 
-      {/* Inline HLS Live Player when a channel is active */}
+      {/* Inline HLS Live Player */}
       {activeChannel && (
-        <div className="mt-5 overflow-hidden rounded-2xl border border-[#14E3A2]/35 bg-black">
-          <div className="flex items-center justify-between gap-3 bg-[#16181F] px-4 py-3">
+        <div className="mt-5 overflow-hidden rounded-2xl border border-[#FF5533]/40 bg-black">
+          <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#131214] px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <Radio className="h-4 w-4 shrink-0 text-[#14E3A2]" aria-hidden="true" />
-              <span className="truncate text-sm font-bold text-white">{activeChannel.name}</span>
+              <Radio className="h-4 w-4 shrink-0 text-[#FF6F52]" aria-hidden="true" />
+              <span className="truncate font-display text-sm font-bold text-[#F4EFE6]">{activeChannel.name}</span>
               <span className="text-xs text-zinc-400 font-mono-nums">· {activeChannel.language}</span>
             </div>
             <div className="flex items-center gap-2">
@@ -126,7 +131,7 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
                   setMuted(videoRef.current.muted);
                 }}
                 aria-label={muted ? 'Activer le son' : 'Couper le son'}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1C1E26] text-zinc-200 hover:text-[#14E3A2]"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-[#F4EFE6] hover:border-[#FF5533]/50 hover:text-[#FF6F52]"
               >
                 {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               </button>
@@ -134,7 +139,7 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
                 type="button"
                 onClick={() => setActiveChannel(null)}
                 aria-label="Fermer le lecteur TV"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1C1E26] text-zinc-300 hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-300 hover:text-[#F4EFE6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -144,9 +149,9 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
           <div className="relative aspect-video w-full bg-black">
             <video ref={videoRef} controls playsInline className="h-full w-full object-contain" />
             {streamError && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80 px-6 text-center">
-                <Tv className="h-8 w-8 text-[#14E3A2]" aria-hidden="true" />
-                <p className="mt-2 max-w-md text-xs text-zinc-200">{streamError}</p>
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09090B]/85 px-6 text-center">
+                <Tv className="h-8 w-8 text-[#FF6F52]" aria-hidden="true" />
+                <p className="mt-2 max-w-md text-xs text-[#F4EFE6]">{streamError}</p>
               </div>
             )}
           </div>
@@ -162,7 +167,7 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filtrer une chaîne..."
-            className="h-10 w-full rounded-full border border-white/10 bg-[#16181F] pr-4 pl-10 text-xs text-white placeholder-zinc-500 focus:border-[#14E3A2] focus:outline-none"
+            className="h-10 w-full rounded-lg border border-white/10 bg-[#131214] pr-4 pl-10 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
           />
         </div>
 
@@ -172,10 +177,10 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
               key={grp}
               type="button"
               onClick={() => setGroupFilter(grp)}
-              className={`min-h-[36px] shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`min-h-[36px] shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 groupFilter === grp
-                  ? 'bg-[#14E3A2] font-bold text-[#090A0D]'
-                  : 'border border-white/10 bg-[#16181F] text-zinc-300 hover:text-white'
+                  ? 'bg-[#FF5533] text-[#09090B]'
+                  : 'border border-white/10 bg-[#131214] text-zinc-300 hover:border-white/25 hover:text-[#F4EFE6]'
               }`}
             >
               {grp}
@@ -184,21 +189,22 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
         </div>
       </div>
 
-      {/* Channels List Rows matching frame 00:27 */}
+      {/* Channels List */}
       {loading ? (
         <div className="mt-5 grid gap-2.5 md:grid-cols-2">
           {Array.from({ length: 8 }).map((_, idx) => (
-            <div key={idx} className="h-16 animate-pulse rounded-xl bg-[#16181F]" />
+            <div key={idx} className="h-16 animate-pulse rounded-xl border border-white/5 bg-[#131214]" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-white/10 bg-[#16181F] p-8 text-center text-sm text-zinc-400">
+        <div className="mt-6 rounded-xl border border-white/10 bg-[#131214] p-8 text-center text-sm text-zinc-400">
           Aucune chaîne ne correspond à votre recherche.
         </div>
       ) : (
         <div className="mt-5 grid gap-2.5 md:grid-cols-2">
           {filtered.map((channel) => {
             const isActive = activeChannel?.id === channel.id;
+            const showFallbackIcon = !channel.logo || failedLogos.has(channel.id);
             return (
               <button
                 key={channel.id}
@@ -206,28 +212,33 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
                 onClick={() => setActiveChannel(channel)}
                 className={`flex min-h-[64px] items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                   isActive
-                    ? 'border-[#14E3A2]/70 bg-[#14E3A2]/10'
-                    : 'border-white/10 bg-[#16181F] hover:border-white/25'
+                    ? 'border-[#FF5533]/70 bg-[#FF5533]/12'
+                    : 'border-white/10 bg-[#131214] hover:border-white/25'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-[#0D0E12]">
-                    {channel.logo ? (
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-[#09090B]">
+                    {!showFallbackIcon ? (
                       <img
                         src={channel.logo}
                         alt={channel.name}
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-contain p-1"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        onError={() => {
+                          setFailedLogos((prev) => {
+                            if (prev.has(channel.id)) return prev;
+                            const next = new Set(prev);
+                            next.add(channel.id);
+                            return next;
+                          });
                         }}
                       />
                     ) : (
-                      <Tv className="h-5 w-5 text-[#14E3A2]" aria-hidden="true" />
+                      <Tv className="h-5 w-5 text-[#FF6F52]" aria-hidden="true" />
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-white">{channel.name}</p>
+                    <p className="truncate font-display text-sm font-semibold text-[#F4EFE6]">{channel.name}</p>
                     <p className="mt-0.5 truncate text-xs text-zinc-400 font-mono-nums">
                       {channel.language} · {channel.group}
                     </p>
@@ -235,10 +246,10 @@ export function LiveTvChannelsView({ channels, loading, onRefresh }: LiveTvChann
                 </div>
 
                 <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                     isActive
-                      ? 'bg-[#14E3A2] text-[#090A0D]'
-                      : 'border border-white/10 bg-[#1E2028] text-[#14E3A2]'
+                      ? 'bg-[#FF5533] text-[#09090B]'
+                      : 'border border-white/10 bg-[#1C1A1E] text-[#FF6F52]'
                   }`}
                 >
                   {isActive ? <Radio className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}

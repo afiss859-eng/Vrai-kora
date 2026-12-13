@@ -119,25 +119,25 @@ export function SearchOverlay({
       onClick={onClose}
     >
       <div
-        className="mx-auto flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#16181F] shadow-2xl"
+        className="mx-auto flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#131214] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Header */}
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
-          <Search className="h-5 w-5 shrink-0 text-[#14E3A2]" aria-hidden="true" />
+          <Search className="h-5 w-5 shrink-0 text-[#FF6F52]" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Rechercher un film, une série, un anime ou un manga (Internet Archive, AniList, Kitsu, MangaDex, TMDB)..."
-            className="w-full bg-transparent text-base text-white placeholder-zinc-500 focus:outline-none"
+            className="w-full bg-transparent text-base text-[#F4EFE6] placeholder-zinc-500 focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer la recherche"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-300 hover:text-[#F4EFE6]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -145,7 +145,7 @@ export function SearchOverlay({
 
         {/* Filter Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-3">
-          <div className="flex items-center gap-1 rounded-lg bg-[#0D0E12] p-1">
+          <div className="flex items-center gap-1 rounded-lg bg-[#09090B] p-1">
             {[
               { id: 'all', label: 'Tous' },
               { id: 'movies', label: 'Films' },
@@ -157,8 +157,8 @@ export function SearchOverlay({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id as typeof filter)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  filter === tab.id ? 'bg-[#14E3A2] text-[#090A0D]' : 'text-zinc-400 hover:text-zinc-100'
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  filter === tab.id ? 'bg-[#FF5533] text-[#09090B]' : 'text-zinc-400 hover:text-[#F4EFE6]'
                 }`}
               >
                 {tab.label}
@@ -175,7 +175,7 @@ export function SearchOverlay({
         <div className="kora-scroll flex-1 space-y-6 overflow-y-auto p-5">
           {query.trim().length < 2 ? (
             <div className="py-16 text-center">
-              <p className="text-sm font-medium text-zinc-200">
+              <p className="font-display text-sm font-medium text-[#F4EFE6]">
                 Recherche unifiée sur KORA · Internet Archive · AniList · Kitsu · MangaDex · TMDB
               </p>
               <p className="mt-1.5 text-xs text-zinc-400">
@@ -190,7 +190,9 @@ export function SearchOverlay({
             </div>
           ) : totalCount === 0 ? (
             <div className="mx-auto max-w-lg py-14 text-center">
-              <p className="text-sm font-semibold text-zinc-100">Aucun titre disponible pour « {query.trim()} ».</p>
+              <p className="font-display text-sm font-semibold text-[#F4EFE6]">
+                Aucun titre disponible pour « {query.trim()} ».
+              </p>
               <p className="mt-1.5 text-xs text-zinc-400">
                 Vous pouvez suggérer ce titre directement à l’administrateur KORA pour qu’il ajoute un flux VF ou VOSTFR.
               </p>
@@ -203,7 +205,7 @@ export function SearchOverlay({
                     filter === 'all' ? 'anime' : filter
                   )
                 }
-                className="mt-5 inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#14E3A2] px-5 text-xs font-bold text-[#090A0D] disabled:opacity-65"
+                className="mt-5 inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#FF5533] px-5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-65"
               >
                 {submittingTitle === query.trim() ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -224,8 +226,8 @@ export function SearchOverlay({
             <>
               {filteredPlayable.length > 0 && (
                 <div>
-                  <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#14E3A2]">
-                    Lecture & Téléchargement Direct KORA ({filteredPlayable.length})
+                  <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-[#FF6F52]">
+                    Lecture &amp; Téléchargement Direct KORA ({filteredPlayable.length})
                   </h3>
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                     {filteredPlayable.map((item) => (
@@ -246,8 +248,8 @@ export function SearchOverlay({
 
               {visibleManga.length > 0 && (
                 <div>
-                  <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-300">
-                    <BookOpen className="h-3.5 w-3.5 text-[#14E3A2]" />
+                  <h3 className="mb-3 flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-zinc-300">
+                    <BookOpen className="h-3.5 w-3.5 text-[#FF6F52]" />
                     <span>MangaDex · Chapitres FR/EN ({visibleManga.length})</span>
                   </h3>
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
@@ -261,18 +263,18 @@ export function SearchOverlay({
                         }}
                         className="group flex flex-col text-left"
                       >
-                        <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/10 bg-[#0D0E12]">
+                        <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/10 bg-[#09090B] group-hover:border-[#FF5533]/55">
                           <ResilientImage
                             src={manga.coverUrl}
                             alt={manga.title}
                             fallbackTitle={manga.title}
                             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                           />
-                          <span className="absolute bottom-2 left-2 rounded bg-[#14E3A2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#090A0D]">
+                          <span className="pointer-events-none absolute top-0 right-0 rounded-bl-lg border-b border-l border-white/10 bg-[#09090B]/85 px-2 py-0.5 text-[10px] font-semibold text-[#F4EFE6]">
                             MangaDex
                           </span>
                         </div>
-                        <span className="mt-2 line-clamp-2 text-xs font-semibold text-zinc-100 group-hover:text-[#14E3A2]">
+                        <span className="mt-2 line-clamp-2 font-display text-xs font-semibold text-[#F4EFE6] group-hover:text-[#FF6F52]">
                           {manga.title}
                         </span>
                       </button>
@@ -283,7 +285,7 @@ export function SearchOverlay({
 
               {filteredDiscovery.length > 0 && (
                 <div>
-                  <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-zinc-300">
+                  <h3 className="mb-3 font-display text-xs font-bold uppercase tracking-wider text-zinc-300">
                     Catalogue AniList · Kitsu · Jikan · TMDB ({filteredDiscovery.length})
                   </h3>
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
@@ -302,9 +304,10 @@ export function SearchOverlay({
                   </div>
                 </div>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#0D0E12] px-4 py-3">
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#09090B] px-4 py-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-zinc-200">
+                  <p className="text-xs font-semibold text-[#F4EFE6]">
                     Vous ne trouvez pas la version française ou un autre titre ?
                   </p>
                   <p className="text-[11px] text-zinc-400">
@@ -320,7 +323,7 @@ export function SearchOverlay({
                       filter === 'all' ? 'anime' : filter
                     )
                   }
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[#14E3A2]/50 bg-[#14E3A2]/10 px-4 text-xs font-bold text-[#14E3A2] hover:bg-[#14E3A2]/20 disabled:opacity-65 whitespace-nowrap"
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#FF5533]/50 bg-[#FF5533]/10 px-4 text-xs font-bold text-[#FF6F52] hover:bg-[#FF5533]/20 disabled:opacity-65 whitespace-nowrap"
                 >
                   {suggestedMap[query.trim().toLowerCase()] ? (
                     <CheckCircle2 className="h-3.5 w-3.5" />

@@ -1,9 +1,8 @@
 import {
-  ArrowUp,
+  ArrowDownToLine,
   Bookmark,
   ChevronRight,
   Compass,
-  Crown,
   Download,
   Film,
   Home,
@@ -15,6 +14,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -72,8 +72,8 @@ const SEARCH_HINTS = [
   'Charade',
   'Morevna Anime',
   'Pioneer One',
-  'Superman 1941',
   'Sintel',
+  'Chainsaw Man',
   'Pepper & Carrot',
 ];
 
@@ -106,19 +106,7 @@ export default function App() {
   const [homepage, setHomepage] = useState<HomepagePayload | null>(null);
   const [loadingHome, setLoadingHome] = useState(true);
 
-  // Brief non-blocking KORA splash intro once per session (< 800ms)
-  const [showSplash, setShowSplash] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('kora_splash_seen') !== '1';
-    } catch {
-      return false;
-    }
-  });
-
-  // Rotating search suggestion text
   const [searchHintIdx, setSearchHintIdx] = useState(0);
-
-  // Home Series quick filter chips
   const [homeSeriesFilter, setHomeSeriesFilter] = useState<string>('Tous');
 
   const [categoryItems, setCategoryItems] = useState<MediaItem[]>([]);
@@ -187,21 +175,6 @@ export default function App() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const favoriteIds = useMemo(() => new Set(asArray<FavoriteEntry>(favorites).map((f) => f.mediaId)), [favorites]);
-
-  const dismissSplash = useCallback(() => {
-    setShowSplash(false);
-    try {
-      sessionStorage.setItem('kora_splash_seen', '1');
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!showSplash) return;
-    const timer = setTimeout(dismissSplash, 750);
-    return () => clearTimeout(timer);
-  }, [showSplash, dismissSplash]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -401,7 +374,6 @@ export default function App() {
     });
   }, [homepage]);
 
-  // Kids & Family curated catalog (non-mature animation & classic family series)
   const kidsItems = useMemo(() => {
     return allCatalogItems.filter((item) => {
       if (item.isMature) return false;
@@ -418,7 +390,6 @@ export default function App() {
     });
   }, [allCatalogItems]);
 
-  // Featured carousel items for Home & category views
   const homeFeaturedItems = useMemo(() => {
     const pool = allCatalogItems.filter((item) => !item.isMature);
     const featured = pool.filter((item) => item.isFeatured);
@@ -443,9 +414,10 @@ export default function App() {
     const pool = [...(homepage?.series ?? []), ...(homepage?.anime ?? [])];
     if (homeSeriesFilter === 'Tous') return pool.slice(0, 6);
     const q = homeSeriesFilter.toLowerCase();
-    const matched = pool.filter((item) =>
-      (item.genres ?? []).some((g) => g.toLowerCase().includes(q)) ||
-      (q === 'animés' && item.category === 'anime')
+    const matched = pool.filter(
+      (item) =>
+        (item.genres ?? []).some((g) => g.toLowerCase().includes(q)) ||
+        (q === 'animés' && item.category === 'anime')
     );
     return (matched.length > 0 ? matched : pool).slice(0, 6);
   }, [homepage, homeSeriesFilter]);
@@ -543,6 +515,7 @@ export default function App() {
     setSelectedMedia(null);
     setOfflinePlaybackId(null);
     setAutoOpenDownload(false);
+    setUserMenuOpen(false);
     setView(nextView);
   };
 
@@ -551,8 +524,13 @@ export default function App() {
     setMemoryAuthToken(null);
     setUser(null);
     setUserMenuOpen(false);
-    setFavorites([]);
-    setHistory([]);
+    if (guestMode) {
+      setFavorites(readLocalStorageList<FavoriteEntry>('kora_guest_favorites'));
+      setHistory(readLocalStorageList<WatchHistoryEntry>('kora_guest_history'));
+    } else {
+      setFavorites([]);
+      setHistory([]);
+    }
     if (view === 'admin') setView('home');
   };
 
@@ -578,71 +556,48 @@ export default function App() {
       .slice(0, 6);
   }, [homepage]);
 
-  // Exact category tabs from screen recording + Manga
-  const categoryTabs: Array<{ id: ViewTab; label: string }> = [
-    { id: 'football', label: 'Football' },
-    { id: 'home', label: 'Tendance' },
+  // Strict 3-zone desktop header: max 5 concise single-line links
+  const desktopNavLinks: Array<{ id: ViewTab; label: string }> = [
+    { id: 'home', label: 'Accueil' },
+    { id: 'movies', label: 'Films' },
+    { id: 'series', label: 'Séries' },
     { id: 'anime', label: 'Anime' },
     { id: 'manga', label: 'Manga' },
-    { id: 'movies', label: 'Film' },
-    { id: 'series', label: 'TV' },
+  ];
+
+  // Non-sticky architectural universe switcher rendered inside <main>
+  const secondaryTabs: Array<{ id: ViewTab; label: string }> = [
+    { id: 'home', label: 'Tendance' },
+    { id: 'football', label: 'Football' },
+    { id: 'movies', label: 'Films' },
+    { id: 'series', label: 'Séries' },
+    { id: 'anime', label: 'Anime' },
+    { id: 'manga', label: 'Manga' },
     { id: 'tv', label: 'Chaîne TV' },
-    { id: 'adult', label: '18+' },
     { id: 'shorts', label: 'TV courte' },
     { id: 'kids', label: 'Enfants' },
     { id: 'browser', label: 'Navigateur' },
-  ];
-
-  // Desktop 3-zone concise links
-  const desktopNavLinks: Array<{ id: ViewTab; label: string }> = [
-    { id: 'home', label: 'Tendance' },
-    { id: 'football', label: 'Football' },
-    { id: 'anime', label: 'Anime' },
-    { id: 'manga', label: 'Manga' },
-    { id: 'movies', label: 'Films' },
-    { id: 'series', label: 'Séries' },
-    { id: 'tv', label: 'Chaîne TV' },
-    { id: 'kids', label: 'Enfants' },
+    { id: 'adult', label: '18+' },
   ];
 
   return (
-    <div className="min-h-screen bg-[#0D0E12] text-zinc-100 pb-16 md:pb-0">
-      {/* Brief Non-Blocking KORA Brand Intro (frames 00:00 - 00:06, < 800ms) */}
-      {showSplash && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#090A0D] px-6 text-center">
-          <KoraLogo size={76} />
-          <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-white">
-            KORA
-          </h2>
-          <p className="mt-1 text-xs text-zinc-400">
-            Cinéma, Séries, Anime & Téléchargements Directs
-          </p>
-          <button
-            type="button"
-            onClick={dismissSplash}
-            className="mt-6 text-xs font-medium text-[#14E3A2] hover:underline"
-          >
-            Accéder maintenant
-          </button>
-        </div>
-      )}
-
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0D0E12]/95 backdrop-blur-md">
+    <div className="min-h-screen bg-[#09090B] text-[#F4EFE6] pb-14 md:pb-0">
+      {/* Top Navigation (Strict 3-Zone Desktop Contract & Ultra-Compact Mobile Top Bar <= 48px) */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090B]/95 backdrop-blur-md">
         {/* Desktop 3-Zone Top Bar */}
         <div className="mx-auto hidden h-16 max-w-7xl items-center justify-between gap-8 px-8 md:flex">
-          {/* Zone 1: Single-line Brand Wordmark + KoraLogo */}
+          {/* Zone 1: Architectural KORA Brand Mark */}
           <button
             type="button"
             onClick={() => navigateTo('home')}
-            className="flex items-center gap-2.5 font-display text-xl font-extrabold tracking-tight text-white whitespace-nowrap shrink-0 focus-visible:outline-none"
+            className="flex items-center gap-2.5 font-display text-xl font-extrabold tracking-tight text-[#F4EFE6] whitespace-nowrap shrink-0 focus-visible:outline-none"
           >
-            <KoraLogo size={28} />
-            <span className="text-[#14E3A2]">KORA</span>
+            <KoraLogo size={32} />
+            <span>KORA</span>
           </button>
 
-          {/* Zone 2: Single-line navigation links */}
-          <nav className="no-scrollbar flex items-center gap-5 overflow-x-auto text-sm font-medium lg:gap-6" aria-label="Navigation principale">
+          {/* Zone 2: 5 concise single-line navigation links */}
+          <nav className="flex items-center gap-7 text-sm font-medium" aria-label="Navigation principale">
             {desktopNavLinks.map((nav) => {
               const active = !selectedMedia && view === nav.id;
               return (
@@ -651,27 +606,27 @@ export default function App() {
                   type="button"
                   onClick={() => navigateTo(nav.id)}
                   className={`relative py-1 transition-colors whitespace-nowrap shrink-0 ${
-                    active ? 'font-bold text-white' : 'text-zinc-400 hover:text-zinc-100'
+                    active ? 'font-bold text-[#F4EFE6]' : 'text-zinc-400 hover:text-[#F4EFE6]'
                   }`}
                 >
                   <span>{nav.label}</span>
-                  {active && <span className="absolute inset-x-0 -bottom-[21px] h-0.5 bg-[#14E3A2]" />}
+                  {active && <span className="absolute inset-x-0 -bottom-[21px] h-0.5 bg-[#FF5533]" />}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Search + Account CTA */}
+          {/* Zone 3: Unified Search + Account CTA */}
           <div className="relative flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Rechercher"
-              className="flex h-10 items-center gap-2.5 rounded-full border border-white/10 bg-[#1C1E26] px-4 text-xs font-medium text-zinc-300 transition-colors hover:border-[#14E3A2]/60 hover:text-white whitespace-nowrap shrink-0"
+              className="flex h-10 items-center gap-2.5 rounded-lg border border-white/12 bg-[#131214] px-3.5 text-xs font-medium text-zinc-300 transition-colors hover:border-[#FF5533]/60 hover:text-[#F4EFE6] whitespace-nowrap shrink-0"
             >
-              <Search className="h-4 w-4 text-zinc-400" aria-hidden="true" />
-              <span>{SEARCH_HINTS[searchHintIdx]}</span>
-              <span className="font-semibold text-[#14E3A2]">Recherche</span>
+              <Search className="h-3.5 w-3.5 text-[#FF6F52]" aria-hidden="true" />
+              <span className="max-w-[110px] truncate">{SEARCH_HINTS[searchHintIdx]}</span>
+              <span className="font-mono-nums text-[10px] text-zinc-500">⌘K</span>
             </button>
 
             {user ? (
@@ -679,11 +634,11 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setUserMenuOpen((prev) => !prev)}
-                  className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-[#1C1E26] px-3.5 text-xs font-medium text-white hover:border-[#14E3A2]/50 whitespace-nowrap shrink-0"
+                  className="flex h-10 items-center gap-2 rounded-lg border border-white/12 bg-[#131214] px-3 text-xs font-medium text-[#F4EFE6] hover:border-[#FF5533]/60 whitespace-nowrap shrink-0"
                 >
                   <span
-                    className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold text-[#090A0D]"
-                    style={{ backgroundColor: user.avatarColor || '#14E3A2' }}
+                    className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold text-[#09090B]"
+                    style={{ backgroundColor: user.avatarColor || '#FF5533' }}
                   >
                     {user.name.slice(0, 1).toUpperCase()}
                   </span>
@@ -691,60 +646,45 @@ export default function App() {
                 </button>
 
                 {userMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-xl border border-white/15 bg-[#16181F] p-1.5 shadow-2xl">
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl border border-white/15 bg-[#131214] p-1.5 shadow-2xl">
                     <button
                       type="button"
-                      onClick={() => {
-                        navigateTo('library');
-                        setUserMenuOpen(false);
-                      }}
+                      onClick={() => navigateTo('library')}
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-200 hover:bg-white/5"
                     >
-                      <Bookmark className="h-3.5 w-3.5 text-[#14E3A2]" />
-                      <span>Profil & Bibliothèque</span>
+                      <Bookmark className="h-3.5 w-3.5 text-[#FF6F52]" />
+                      <span>Profil &amp; Bibliothèque</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigateTo('downloads');
-                        setUserMenuOpen(false);
-                      }}
+                      onClick={() => navigateTo('downloads')}
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-200 hover:bg-white/5"
                     >
-                      <Download className="h-3.5 w-3.5 text-[#14E3A2]" />
+                      <Download className="h-3.5 w-3.5 text-[#FF6F52]" />
                       <span>Téléchargements ({downloads.length})</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigateTo('browser');
-                        setUserMenuOpen(false);
-                      }}
+                      onClick={() => navigateTo('browser')}
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-200 hover:bg-white/5"
                     >
-                      <Compass className="h-3.5 w-3.5 text-[#14E3A2]" />
+                      <Compass className="h-3.5 w-3.5 text-[#FF6F52]" />
                       <span>Navigateur &amp; Détecteur</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigateTo('adult');
-                        setUserMenuOpen(false);
-                      }}
+                      onClick={() => navigateTo('adult')}
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-200 hover:bg-white/5"
                     >
-                      <ShieldAlert className="h-3.5 w-3.5 text-[#E8C67B]" />
+                      <ShieldAlert className="h-3.5 w-3.5 text-[#F5A623]" />
                       <span>Espace 18+</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigateTo('admin');
-                        setUserMenuOpen(false);
-                      }}
+                      onClick={() => navigateTo('admin')}
                       className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-200 hover:bg-white/5"
                     >
-                      <Settings className="h-3.5 w-3.5 text-[#14E3A2]" />
+                      <Settings className="h-3.5 w-3.5 text-[#FF6F52]" />
                       <span>Administration</span>
                     </button>
                     <button
@@ -762,7 +702,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setAuthModal({ open: true, defaultTab: 'login' })}
-                className="flex h-10 items-center gap-1.5 rounded-full bg-[#14E3A2] px-4 text-xs font-bold text-[#090A0D] transition-opacity hover:opacity-95 whitespace-nowrap shrink-0"
+                className="flex h-10 items-center gap-1.5 rounded-lg bg-[#FF5533] px-4 text-xs font-bold text-[#09090B] transition-colors hover:bg-[#FF6B4D] whitespace-nowrap shrink-0"
               >
                 <User className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Connexion</span>
@@ -771,70 +711,77 @@ export default function App() {
           </div>
         </div>
 
-        {/* Mobile Compact Header (matching frames 00:07, 00:26, 01:01 — compact <= 15% height) */}
+        {/* Mobile Compact Header (strictly 48px h-12 to respect <= 15% mobile sticky cap) */}
         {!selectedMedia && (
-          <div className="md:hidden">
-            <div className="flex h-12 items-center gap-2.5 px-3">
-              <button
-                type="button"
-                onClick={() => navigateTo('home')}
-                aria-label="KORA Accueil"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-              >
-                <KoraLogo size={32} />
-              </button>
+          <div className="flex h-12 items-center gap-2 px-3 md:hidden">
+            <button
+              type="button"
+              onClick={() => navigateTo('home')}
+              aria-label="KORA Accueil"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+            >
+              <KoraLogo size={30} />
+            </button>
 
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className="flex h-9 flex-1 items-center justify-between gap-2 rounded-full bg-[#1C1E26] px-3.5 text-xs"
-              >
-                <span className="flex min-w-0 items-center gap-2 text-zinc-400">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-                  <span className="truncate">{SEARCH_HINTS[searchHintIdx]}</span>
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="flex h-9 flex-1 items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#131214] px-3 text-xs"
+            >
+              <span className="flex min-w-0 items-center gap-2 text-zinc-400">
+                <Search className="h-3.5 w-3.5 shrink-0 text-[#FF6F52]" aria-hidden="true" />
+                <span className="truncate">{SEARCH_HINTS[searchHintIdx]}</span>
+              </span>
+              <span className="shrink-0 font-semibold text-[#FF6F52]">Chercher</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateTo('downloads')}
+              aria-label="Téléchargements"
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#131214] text-[#F4EFE6]"
+            >
+              <ArrowDownToLine className="h-4 w-4 text-[#FF6F52]" aria-hidden="true" />
+              {downloads.length > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-md bg-[#FF5533] px-1 text-[9px] font-extrabold text-[#09090B] font-mono-nums">
+                  {downloads.length > 9 ? '9+' : downloads.length}
                 </span>
-                <span className="shrink-0 font-bold text-[#14E3A2]">Recherche</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('downloads')}
-                aria-label="Accès rapide Téléchargements"
-                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1C1E26] text-[#E8C67B]"
-              >
-                <ArrowUp className="h-4 w-4 rotate-180" aria-hidden="true" />
-                {downloads.length > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#14E3A2] px-1 text-[9px] font-extrabold text-[#090A0D] font-mono-nums">
-                    {downloads.length > 9 ? '9+' : downloads.length}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            <nav className="no-scrollbar flex h-9 items-center gap-4 overflow-x-auto px-3.5" aria-label="Catégories mobiles">
-              {categoryTabs.map((nav) => {
-                const active = view === nav.id;
-                return (
-                  <button
-                    key={`mob-${nav.id}`}
-                    type="button"
-                    onClick={() => navigateTo(nav.id)}
-                    className={`relative flex h-full shrink-0 items-center text-xs whitespace-nowrap transition-colors ${
-                      active ? 'font-extrabold text-white' : 'font-medium text-[#8A8E99]'
-                    }`}
-                  >
-                    <span>{nav.label}</span>
-                    {active && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#14E3A2]" />}
-                  </button>
-                );
-              })}
-            </nav>
+              )}
+            </button>
           </div>
         )}
       </header>
 
       {/* Main Content */}
       <main>
+        {/* Non-sticky Universe / Category Rail inside <main> */}
+        {!selectedMedia && (
+          <div className="border-b border-white/[0.06] bg-[#0D0C0E]">
+            <nav
+              className="no-scrollbar mx-auto flex max-w-7xl items-center gap-1.5 overflow-x-auto px-4 py-2 sm:px-8"
+              aria-label="Univers KORA"
+            >
+              {secondaryTabs.map((tab) => {
+                const active = view === tab.id;
+                return (
+                  <button
+                    key={`univ-${tab.id}`}
+                    type="button"
+                    onClick={() => navigateTo(tab.id)}
+                    className={`min-h-[34px] shrink-0 rounded-md px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-[#FF5533] font-bold text-[#09090B]'
+                        : 'text-zinc-400 hover:bg-white/[0.04] hover:text-[#F4EFE6]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        )}
+
         {selectedMedia ? (
           <MediaWatchView
             initialMedia={selectedMedia}
@@ -887,12 +834,13 @@ export default function App() {
           />
         ) : null}
 
-        {/* HOME / TENDANCE FEED (matching frames 00:07 - 00:23) */}
+        {/* HOME / TENDANCE FEED */}
         {!selectedMedia && view === 'home' && (
-          <div className="pb-6">
-            {/* Featured Wide Showcase Carousel Banner */}
+          <div className="pb-8">
             {loadingHome && homeFeaturedItems.length === 0 ? (
-              <div className="mx-4 mt-2 aspect-[16/10] animate-pulse rounded-2xl bg-[#16181F] sm:mx-8 sm:h-[300px]" />
+              <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-8">
+                <div className="h-[340px] animate-pulse rounded-2xl border border-white/10 bg-[#131214]" />
+              </div>
             ) : (
               <FeaturedBannerCarousel
                 items={homeFeaturedItems}
@@ -901,41 +849,52 @@ export default function App() {
               />
             )}
 
-            {/* Compact Warm Gold Highlight Strip directly under Featured Carousel */}
-            <div className="mx-4 mt-3 sm:mx-8">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E8C67B]/25 bg-gradient-to-r from-[#2D2310] via-[#3E2F14] to-[#211A0D] px-3.5 py-2.5 sm:px-5">
+            {/* Architectural Sources & Offline Banner */}
+            <div className="mx-auto mt-4 max-w-7xl px-4 sm:px-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131214] px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <Crown className="h-4 w-4 shrink-0 text-[#F4D99A]" aria-hidden="true" />
-                  <p className="truncate text-xs font-medium text-[#FAF0D7]">
-                    KORA Direct · Sans pub · HD · Téléchargement inclus
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#FF5533]" aria-hidden="true" />
+                  <p className="truncate text-xs font-medium text-[#F4EFE6]">
+                    KORA Direct · Lecture HD sans publicité · Hors connexion &amp; basculeur automatique actifs
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigateTo(user?.role === 'admin' ? 'admin' : 'library')}
-                  className="shrink-0 rounded-full bg-gradient-to-r from-[#F7E4B6] to-[#E8C67B] px-3.5 py-1 text-[11px] font-bold text-[#14110B] whitespace-nowrap"
-                >
-                  Sources
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('browser')}
+                    className="rounded-md border border-white/12 bg-[#1C1A1E] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 hover:border-[#FF5533]/60 whitespace-nowrap"
+                  >
+                    Détecteur web
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo(user?.role === 'admin' ? 'admin' : 'library')}
+                    className="rounded-md bg-[#F4EFE6] px-3 py-1.5 text-[11px] font-bold text-[#09090B] hover:opacity-90 whitespace-nowrap"
+                  >
+                    Sources
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-8 sm:py-8">
+            <div className="mx-auto max-w-7xl space-y-9 px-4 py-7 sm:px-8">
               {/* Continue Watching */}
               {(history?.length ?? 0) > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">Reprendre la lecture</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      Reprendre la lecture
+                    </h2>
                     <button
                       type="button"
                       onClick={() => navigateTo('library')}
-                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#14E3A2]"
+                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#FF6F52]"
                     >
                       <span>Tous</span>
                       <ChevronRight className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="kora-scroll mt-3 flex gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-4">
+                  <div className="kora-scroll mt-3.5 flex gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-4">
                     {history.slice(0, 4).map((h) => {
                       const pct =
                         h.durationSeconds > 0 ? Math.round((h.positionSeconds / h.durationSeconds) * 100) : 15;
@@ -971,22 +930,24 @@ export default function App() {
                 </section>
               )}
 
-              {/* Séries Tendance with Interactive Sub-Filter Chips (00:07 - 00:11) */}
+              {/* Séries Tendance */}
               {(homepage?.series?.length ?? 0) > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">Séries Tendance</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      Séries Tendance
+                    </h2>
                     <button
                       type="button"
                       onClick={() => navigateTo('series')}
-                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#14E3A2]"
+                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#FF6F52]"
                     >
                       <span>Tous</span>
                       <ChevronRight className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <div className="no-scrollbar mt-2.5 flex items-center gap-2 overflow-x-auto pb-1">
+                  <div className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
                     {['Tous', 'Action', 'Science-Fiction', 'Animation', 'Thriller'].map((chip) => {
                       const active = homeSeriesFilter === chip;
                       return (
@@ -994,10 +955,10 @@ export default function App() {
                           key={chip}
                           type="button"
                           onClick={() => setHomeSeriesFilter(chip)}
-                          className={`min-h-[34px] shrink-0 rounded-lg px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                          className={`min-h-[34px] shrink-0 rounded-md border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                             active
-                              ? 'bg-[#14E3A2] font-bold text-[#090A0D]'
-                              : 'bg-[#1C1E26] text-zinc-300 hover:text-white'
+                              ? 'border-[#FF5533] bg-[#FF5533] font-bold text-[#09090B]'
+                              : 'border-white/10 bg-[#131214] text-zinc-300 hover:border-white/25 hover:text-[#F4EFE6]'
                           }`}
                         >
                           {chip}
@@ -1008,7 +969,7 @@ export default function App() {
 
                   <div className="kora-scroll mt-3.5 flex gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-3 sm:overflow-visible md:grid-cols-4 lg:grid-cols-6">
                     {filteredHomeSeries.map((item) => (
-                      <div key={`hs-${item.id}`} className="w-[126px] shrink-0 sm:w-auto">
+                      <div key={`hs-${item.id}`} className="w-[132px] shrink-0 sm:w-auto">
                         <MediaPosterCard
                           item={item}
                           isFavorite={favoriteIds.has(item.id)}
@@ -1026,11 +987,13 @@ export default function App() {
               {(homepage?.anime?.length ?? 0) > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">Animes Tendance</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      Animes Tendance
+                    </h2>
                     <button
                       type="button"
                       onClick={() => navigateTo('anime')}
-                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#14E3A2]"
+                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#FF6F52]"
                     >
                       <span>Tous</span>
                       <ChevronRight className="h-4 w-4" />
@@ -1038,7 +1001,7 @@ export default function App() {
                   </div>
                   <div className="kora-scroll mt-3.5 flex gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-3 sm:overflow-visible md:grid-cols-4 lg:grid-cols-6">
                     {(homepage?.anime ?? []).slice(0, 6).map((item) => (
-                      <div key={`ha-${item.id}`} className="w-[126px] shrink-0 sm:w-auto">
+                      <div key={`ha-${item.id}`} className="w-[132px] shrink-0 sm:w-auto">
                         <MediaPosterCard
                           item={item}
                           isFavorite={favoriteIds.has(item.id)}
@@ -1052,15 +1015,17 @@ export default function App() {
                 </section>
               )}
 
-              {/* TV courte Preview Strip (vertical cards with circular mint play button matching 00:13) */}
+              {/* TV courte Preview Strip */}
               {allCatalogItems.length > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">TV courte</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      TV courte
+                    </h2>
                     <button
                       type="button"
                       onClick={() => navigateTo('shorts')}
-                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#14E3A2]"
+                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#FF6F52]"
                     >
                       <span>Tous</span>
                       <ChevronRight className="h-4 w-4" />
@@ -1075,7 +1040,7 @@ export default function App() {
                           key={`short-prev-${item.id}`}
                           type="button"
                           onClick={() => openMediaWatch(item, false)}
-                          className="group relative w-[126px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#16181F] text-left sm:w-auto"
+                          className="group relative w-[132px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#131214] text-left transition-colors hover:border-[#FF5533]/60 sm:w-auto"
                         >
                           <div className="relative aspect-[2/3] w-full overflow-hidden">
                             <ResilientImage
@@ -1085,10 +1050,10 @@ export default function App() {
                               className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/15" />
-                            <span className="absolute bottom-2 left-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#14E3A2] text-[#090A0D] shadow-md">
+                            <span className="absolute bottom-2 left-2 flex h-8 w-8 items-center justify-center rounded-lg bg-[#FF5533] text-[#09090B] shadow-md">
                               <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                             </span>
-                            <span className="absolute right-2 bottom-2.5 max-w-[70%] truncate text-[11px] font-semibold text-white">
+                            <span className="absolute right-2 bottom-2.5 max-w-[65%] truncate text-[11px] font-semibold text-[#F4EFE6] font-mono-nums">
                               {item.durationMinutes ? `${item.durationMinutes} min` : 'Court'}
                             </span>
                           </div>
@@ -1102,11 +1067,13 @@ export default function App() {
               {(homepage?.movies?.length ?? 0) > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">Films VF & VOSTFR</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      Films &amp; Cinéma Direct
+                    </h2>
                     <button
                       type="button"
                       onClick={() => navigateTo('movies')}
-                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#14E3A2]"
+                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#FF6F52]"
                     >
                       <span>Tous</span>
                       <ChevronRight className="h-4 w-4" />
@@ -1114,7 +1081,7 @@ export default function App() {
                   </div>
                   <div className="kora-scroll mt-3.5 flex gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-3 sm:overflow-visible md:grid-cols-4 lg:grid-cols-6">
                     {(homepage?.movies ?? []).slice(0, 6).map((item) => (
-                      <div key={`hm-${item.id}`} className="w-[126px] shrink-0 sm:w-auto">
+                      <div key={`hm-${item.id}`} className="w-[132px] shrink-0 sm:w-auto">
                         <MediaPosterCard
                           item={item}
                           isFavorite={favoriteIds.has(item.id)}
@@ -1132,11 +1099,13 @@ export default function App() {
               {spotlightFeed.length > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">Lecture & Téléchargement Direct</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      Lecture &amp; Téléchargement Direct
+                    </h2>
                     <button
                       type="button"
                       onClick={() => void loadHomepage()}
-                      className="flex items-center gap-1 text-xs font-medium text-[#14E3A2] hover:opacity-85"
+                      className="flex items-center gap-1.5 text-xs font-semibold text-[#FF6F52] hover:opacity-85"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${loadingHome ? 'animate-spin' : ''}`} />
                       <span>Actualiser</span>
@@ -1161,11 +1130,13 @@ export default function App() {
               {kidsItems.length > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">Animation en famille</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      Animation en famille
+                    </h2>
                     <button
                       type="button"
                       onClick={() => navigateTo('kids')}
-                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#14E3A2]"
+                      className="flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-[#FF6F52]"
                     >
                       <span>Tous</span>
                       <ChevronRight className="h-4 w-4" />
@@ -1173,7 +1144,7 @@ export default function App() {
                   </div>
                   <div className="kora-scroll mt-3.5 flex gap-3 overflow-x-auto pb-2 sm:grid sm:grid-cols-3 sm:overflow-visible md:grid-cols-4 lg:grid-cols-6">
                     {kidsItems.slice(0, 6).map((item) => (
-                      <div key={`hk-${item.id}`} className="w-[126px] shrink-0 sm:w-auto">
+                      <div key={`hk-${item.id}`} className="w-[132px] shrink-0 sm:w-auto">
                         <MediaPosterCard
                           item={item}
                           isFavorite={favoriteIds.has(item.id)}
@@ -1189,10 +1160,12 @@ export default function App() {
 
               {/* Football Matchday Preview */}
               {(homepage?.footballMatches?.length ?? 0) > 0 && (
-                <section className="rounded-2xl border border-white/10 bg-[#16181F] p-5 sm:p-6">
+                <section className="rounded-2xl border border-white/10 bg-[#131214] p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <h2 className="text-base font-bold text-white sm:text-xl">Football · Matchs & Diffuseurs</h2>
+                      <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                        Football · Matchs &amp; Diffuseurs
+                      </h2>
                       <p className="mt-1 text-xs text-zinc-400">
                         Calendriers en direct, flux personnalisés et diffuseurs officiels.
                       </p>
@@ -1200,7 +1173,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => navigateTo('football')}
-                      className="min-h-[38px] rounded-full bg-[#14E3A2] px-4 py-2 text-xs font-bold text-[#090A0D] hover:opacity-95"
+                      className="min-h-[38px] rounded-lg bg-[#FF5533] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] whitespace-nowrap"
                     >
                       Ouvrir Football
                     </button>
@@ -1210,15 +1183,15 @@ export default function App() {
                     {(homepage?.footballMatches ?? []).slice(0, 3).map((m) => (
                       <div
                         key={m.id}
-                        className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0D0E12] p-4"
+                        className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#09090B] p-4"
                       >
                         <div className="flex items-center justify-between text-xs text-zinc-400 font-mono-nums">
-                          <span className="truncate text-[#14E3A2]">{m.league}</span>
+                          <span className="truncate font-semibold text-[#FF6F52]">{m.league}</span>
                           <span>{m.date}</span>
                         </div>
-                        <div className="my-3 flex items-center justify-between gap-2 text-sm font-semibold text-white">
+                        <div className="my-3 flex items-center justify-between gap-2 text-sm font-semibold text-[#F4EFE6]">
                           <span className="truncate">{m.homeTeam}</span>
-                          <span className="shrink-0 font-mono-nums text-[#E8C67B]">
+                          <span className="shrink-0 font-mono-nums text-[#F5A623]">
                             {m.homeScore !== null && m.awayScore !== null ? `${m.homeScore} – ${m.awayScore}` : m.time}
                           </span>
                           <span className="truncate text-right">{m.awayTeam}</span>
@@ -1236,11 +1209,13 @@ export default function App() {
               {(recommendations?.length ?? 0) > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-4">
-                    <h2 className="text-base font-bold text-white sm:text-xl">Recommandations pour vous</h2>
+                    <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                      Recommandations pour vous
+                    </h2>
                     <button
                       type="button"
                       onClick={() => void loadHomepage()}
-                      className="flex items-center gap-1.5 text-xs font-medium text-[#14E3A2] hover:opacity-85"
+                      className="flex items-center gap-1.5 text-xs font-semibold text-[#FF6F52] hover:opacity-85"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${loadingHome ? 'animate-spin' : ''}`} />
                       <span>Mélanger</span>
@@ -1264,9 +1239,9 @@ export default function App() {
           </div>
         )}
 
-        {/* MOVIES / SERIES / ANIME CATEGORY TABS (with Featured Banner Carousel + Genre Filters) */}
+        {/* MOVIES / SERIES / ANIME CATEGORY TABS */}
         {!selectedMedia && (view === 'movies' || view === 'series' || view === 'anime') && (
-          <div className="pb-6">
+          <div className="pb-8">
             {categoryItems.length > 0 && (
               <FeaturedBannerCarousel
                 items={categoryItems.slice(0, 5)}
@@ -1278,7 +1253,7 @@ export default function App() {
             <section className="mx-auto max-w-7xl px-4 py-6 sm:px-8">
               <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
                 <div>
-                  <h1 className="text-xl font-bold text-white sm:text-3xl">
+                  <h1 className="font-display text-xl font-bold text-[#F4EFE6] sm:text-3xl">
                     {view === 'movies' ? 'Films' : view === 'series' ? 'Séries TV' : 'Anime'}
                   </h1>
                   <p className="mt-1 text-xs text-zinc-400 sm:text-sm">
@@ -1299,10 +1274,10 @@ export default function App() {
                       key={genre}
                       type="button"
                       onClick={() => setGenreFilter(genre)}
-                      className={`min-h-[38px] shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      className={`min-h-[36px] shrink-0 rounded-md border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                         genreFilter === genre
-                          ? 'bg-[#14E3A2] text-[#090A0D]'
-                          : 'border border-white/10 bg-[#16181F] text-zinc-300 hover:text-white'
+                          ? 'border-[#FF5533] bg-[#FF5533] text-[#09090B]'
+                          : 'border-white/10 bg-[#131214] text-zinc-300 hover:border-white/25 hover:text-[#F4EFE6]'
                       }`}
                     >
                       {genre}
@@ -1314,7 +1289,7 @@ export default function App() {
               {loadingCategory ? (
                 <div className="mt-6 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
                   {Array.from({ length: 12 }).map((_, idx) => (
-                    <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-[#16181F]" />
+                    <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-[#131214]" />
                   ))}
                 </div>
               ) : (
@@ -1336,17 +1311,17 @@ export default function App() {
                 <div className="mt-10 border-t border-white/10 pt-7">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-lg font-bold text-white sm:text-xl">
-                        Index Anime Connecté · AniList, Kitsu & Jikan
+                      <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">
+                        Index Anime Connecté · AniList, Kitsu &amp; Jikan
                       </h2>
                       <p className="mt-0.5 text-xs text-zinc-400">
-                        Fiches anime synchronisées en direct avec lecture & téléchargement Internet Archive quand disponibles.
+                        Fiches anime synchronisées en direct avec lecture &amp; téléchargement Internet Archive quand disponibles.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => navigateTo('manga')}
-                      className="rounded-full border border-[#14E3A2]/40 bg-[#14E3A2]/10 px-4 py-1.5 text-xs font-bold text-[#14E3A2] hover:bg-[#14E3A2]/20"
+                      className="rounded-lg border border-[#FF5533]/50 bg-[#FF5533]/12 px-4 py-1.5 text-xs font-bold text-[#FF6F52] hover:bg-[#FF5533]/20 whitespace-nowrap"
                     >
                       Ouvrir Manga (MangaDex)
                     </button>
@@ -1362,10 +1337,10 @@ export default function App() {
                           setAnimeDiscoveryPage(1);
                           void loadAnimeDiscovery(g, 1);
                         }}
-                        className={`min-h-[34px] shrink-0 rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        className={`min-h-[34px] shrink-0 rounded-md border px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                           animeDiscoveryGenre === g
-                            ? 'bg-[#14E3A2] text-[#090A0D]'
-                            : 'border border-white/10 bg-[#16181F] text-zinc-300 hover:text-white'
+                            ? 'border-[#FF5533] bg-[#FF5533] text-[#09090B]'
+                            : 'border-white/10 bg-[#131214] text-zinc-300 hover:text-[#F4EFE6]'
                         }`}
                       >
                         {g}
@@ -1376,7 +1351,7 @@ export default function App() {
                   {loadingDiscoveryAnime ? (
                     <div className="mt-4 grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 md:gap-4">
                       {Array.from({ length: 12 }).map((_, idx) => (
-                        <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-[#16181F]" />
+                        <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-[#131214]" />
                       ))}
                     </div>
                   ) : (
@@ -1404,7 +1379,7 @@ export default function App() {
                           setAnimeDiscoveryPage(next);
                           void loadAnimeDiscovery(animeDiscoveryGenre, next, true);
                         }}
-                        className="flex min-h-[40px] items-center gap-2 rounded-full border border-[#14E3A2]/40 bg-[#14E3A2]/10 px-6 text-xs font-bold text-[#14E3A2] hover:bg-[#14E3A2]/20 disabled:opacity-50"
+                        className="flex min-h-[40px] items-center gap-2 rounded-lg border border-[#FF5533]/50 bg-[#FF5533]/12 px-6 text-xs font-bold text-[#FF6F52] hover:bg-[#FF5533]/20 disabled:opacity-50"
                       >
                         <span>
                           {loadingMoreAnime
@@ -1420,7 +1395,7 @@ export default function App() {
           </div>
         )}
 
-        {/* MANGA TAB (MangaDex Live Browser & Integrated Reader) */}
+        {/* MANGA TAB */}
         {!selectedMedia && view === 'manga' && (
           <MangaHubView
             initialManga={selectedManga}
@@ -1428,9 +1403,9 @@ export default function App() {
           />
         )}
 
-        {/* KIDS / ENFANTS TAB (matching frames 01:01 - 01:08) */}
+        {/* KIDS / ENFANTS TAB */}
         {!selectedMedia && view === 'kids' && (
-          <div className="pb-6">
+          <div className="pb-8">
             {kidsItems.length > 0 && (
               <FeaturedBannerCarousel
                 items={kidsItems.slice(0, 5)}
@@ -1441,14 +1416,18 @@ export default function App() {
 
             <section className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-8">
               <div className="border-b border-white/10 pb-4">
-                <h1 className="text-xl font-bold text-white sm:text-3xl">Enfants · Mondes Aventure</h1>
+                <h1 className="font-display text-xl font-bold text-[#F4EFE6] sm:text-3xl">
+                  Enfants · Mondes Aventure
+                </h1>
                 <p className="mt-1 text-xs text-zinc-400 sm:text-sm">
                   Dessins animés classiques et films d’animation familiaux sans publicité.
                 </p>
               </div>
 
               <div>
-                <h2 className="text-base font-bold text-white sm:text-lg">Animation famille & classiques</h2>
+                <h2 className="font-display text-base font-bold text-[#F4EFE6] sm:text-lg">
+                  Animation famille &amp; classiques
+                </h2>
                 <div className="mt-3.5 grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 md:gap-4">
                   {kidsItems.map((item) => (
                     <MediaPosterCard
@@ -1466,7 +1445,7 @@ export default function App() {
           </div>
         )}
 
-        {/* CHAÎNE TV TAB (matching frame 00:27) */}
+        {/* CHAÎNE TV TAB */}
         {!selectedMedia && view === 'tv' && (
           <LiveTvChannelsView
             channels={tvChannels}
@@ -1475,7 +1454,7 @@ export default function App() {
           />
         )}
 
-        {/* TV COURTE TAB (matching frames 00:40 - 00:41) */}
+        {/* TV COURTE TAB */}
         {!selectedMedia && view === 'shorts' && (
           <ShortTvView
             items={allCatalogItems}
@@ -1484,7 +1463,7 @@ export default function App() {
           />
         )}
 
-        {/* FOOTBALL TAB (matching frame 00:34) */}
+        {/* FOOTBALL TAB */}
         {!selectedMedia && view === 'football' && (
           <FootballHub
             matches={footballData.matches}
@@ -1517,15 +1496,17 @@ export default function App() {
         {!selectedMedia && view === 'adult' && (
           <section className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
             {!adultVerified ? (
-              <div className="mx-auto max-w-xl rounded-2xl border border-[#14E3A2]/30 bg-[#16181F] p-8 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#14E3A2]/40 bg-[#14E3A2]/15 text-[#14E3A2]">
+              <div className="mx-auto max-w-xl rounded-2xl border border-[#FF5533]/35 bg-[#131214] p-8 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#FF5533]/40 bg-[#FF5533]/12 text-[#FF6F52]">
                   <ShieldAlert className="h-6 w-6" aria-hidden="true" />
                 </div>
-                <h1 className="mt-4 text-2xl font-bold text-white">Espace 18+ · Cinéma & Animation Matures</h1>
+                <h1 className="mt-4 font-display text-2xl font-bold text-[#F4EFE6]">
+                  Espace 18+ · Cinéma &amp; Animation Matures
+                </h1>
                 <p className="mt-2.5 text-sm leading-relaxed text-zinc-300">
                   Cette section regroupe des œuvres réservées à un public adulte averti (horreur, thriller, fantastique sombre et classiques passionnels du Domaine Public et Creative Commons), toutes lisibles et téléchargeables directement sur KORA.
                 </p>
-                <p className="mt-2 rounded-xl border border-white/10 bg-[#0D0E12] px-4 py-2.5 text-xs text-zinc-400">
+                <p className="mt-2 rounded-xl border border-white/10 bg-[#09090B] px-4 py-2.5 text-xs text-zinc-400">
                   Par respect des licences libres et de la sécurité, KORA n’héberge pas de pornographie explicite ni de contenus commerciaux protégés par droits d’auteur.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -1539,14 +1520,14 @@ export default function App() {
                         // Ignore storage errors
                       }
                     }}
-                    className="min-h-[44px] rounded-full bg-[#14E3A2] px-6 py-2.5 text-xs font-bold text-[#090A0D]"
+                    className="min-h-[44px] rounded-lg bg-[#FF5533] px-6 py-2.5 text-xs font-bold text-[#09090B]"
                   >
                     J’ai 18 ans ou plus — Accéder
                   </button>
                   <button
                     type="button"
                     onClick={() => navigateTo('home')}
-                    className="min-h-[44px] rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-xs font-medium text-zinc-300 hover:text-white"
+                    className="min-h-[44px] rounded-lg border border-white/15 bg-white/5 px-5 py-2.5 text-xs font-medium text-zinc-300 hover:text-white"
                   >
                     Revenir à l’accueil
                   </button>
@@ -1566,11 +1547,13 @@ export default function App() {
 
                 <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#14E3A2]">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#FF6F52]">
                       <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                      <span>Vérifié 18+ · Domaine Public & CC-BY</span>
+                      <span>Vérifié 18+ · Domaine Public &amp; CC-BY</span>
                     </div>
-                    <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">Espace 18+ (Cinéma Mature)</h1>
+                    <h1 className="mt-1 font-display text-2xl font-bold text-[#F4EFE6] sm:text-3xl">
+                      Espace 18+ (Cinéma Mature)
+                    </h1>
                     <p className="mt-1 text-xs text-zinc-400 sm:text-sm">
                       Œuvres d’horreur, suspense et drames matures complets, disponibles en streaming et téléchargement direct KORA.
                     </p>
@@ -1585,9 +1568,9 @@ export default function App() {
                         // Ignore storage errors
                       }
                     }}
-                    className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#16181F] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-[#14E3A2]"
+                    className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#131214] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-[#FF5533]"
                   >
-                    <Lock className="h-3.5 w-3.5 text-[#14E3A2]" />
+                    <Lock className="h-3.5 w-3.5 text-[#FF6F52]" />
                     <span>Verrouiller 18+</span>
                   </button>
                 </div>
@@ -1595,7 +1578,7 @@ export default function App() {
                 {loadingMature ? (
                   <div className="mt-6 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
                     {Array.from({ length: 6 }).map((_, idx) => (
-                      <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-[#16181F]" />
+                      <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-[#131214]" />
                     ))}
                   </div>
                 ) : (
@@ -1617,7 +1600,7 @@ export default function App() {
           </section>
         )}
 
-        {/* TÉLÉCHARGEMENTS HUB (3rd Bottom Tab) */}
+        {/* TÉLÉCHARGEMENTS HUB */}
         {!selectedMedia && view === 'downloads' && (
           <DownloadsHubView
             downloads={downloads}
@@ -1633,7 +1616,7 @@ export default function App() {
           />
         )}
 
-        {/* MOI / PROFILE & LIBRARY HUB (4th Bottom Tab matching frames 00:52 - 00:56) */}
+        {/* MOI / PROFILE & LIBRARY HUB */}
         {!selectedMedia && view === 'library' && (
           <ProfileHubView
             user={user}
@@ -1697,39 +1680,39 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="mt-14 border-t border-white/10 bg-[#0D0E12] py-8">
+      {/* Quiet Architectural Footer */}
+      <footer className="mt-14 border-t border-white/10 bg-[#09090B] py-8">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-zinc-500 sm:px-8">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#14E3A2]" aria-hidden="true" />
+            <ShieldCheck className="h-4 w-4 text-[#FF5533]" aria-hidden="true" />
             <span>KORA · Streaming &amp; téléchargement direct vérifiés</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
-            <button type="button" onClick={() => navigateTo('tv')} className="hover:text-zinc-300">
+            <button type="button" onClick={() => navigateTo('tv')} className="hover:text-[#F4EFE6]">
               Chaîne TV
             </button>
-            <button type="button" onClick={() => navigateTo('shorts')} className="hover:text-zinc-300">
+            <button type="button" onClick={() => navigateTo('shorts')} className="hover:text-[#F4EFE6]">
               TV courte
             </button>
-            <button type="button" onClick={() => navigateTo('browser')} className="hover:text-zinc-300">
+            <button type="button" onClick={() => navigateTo('browser')} className="hover:text-[#F4EFE6]">
               Navigateur &amp; Détecteur
             </button>
-            <button type="button" onClick={() => navigateTo('adult')} className="hover:text-zinc-300">
+            <button type="button" onClick={() => navigateTo('adult')} className="hover:text-[#F4EFE6]">
               Espace 18+
             </button>
-            <button type="button" onClick={() => navigateTo('downloads')} className="hover:text-zinc-300">
+            <button type="button" onClick={() => navigateTo('downloads')} className="hover:text-[#F4EFE6]">
               Téléchargements
             </button>
-            <button type="button" onClick={() => navigateTo('admin')} className="hover:text-zinc-300">
+            <button type="button" onClick={() => navigateTo('admin')} className="hover:text-[#F4EFE6]">
               Administration
             </button>
           </div>
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation (4-tab bar matching frames 00:07, 00:40, 00:52, 01:01) */}
+      {/* Mobile Bottom Navigation (compact 52px h-[52px]) */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid h-14 grid-cols-4 items-center border-t border-white/10 bg-[#101116]/95 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid h-[52px] grid-cols-4 items-center border-t border-white/10 bg-[#09090B]/95 backdrop-blur-md md:hidden"
         aria-label="Navigation mobile"
       >
         {[
@@ -1746,11 +1729,11 @@ export default function App() {
               type="button"
               onClick={() => navigateTo(item.id as ViewTab)}
               className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium ${
-                active ? 'font-bold text-[#14E3A2]' : 'text-zinc-400'
+                active ? 'font-bold text-[#FF5533]' : 'text-zinc-400'
               }`}
             >
-              <Icon className="h-5 w-5" aria-hidden="true" />
-              <span className="truncate max-w-full">{item.label}</span>
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              <span className="max-w-full truncate">{item.label}</span>
             </button>
           );
         })}

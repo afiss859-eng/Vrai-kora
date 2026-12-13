@@ -12,6 +12,7 @@ import { fetchFrancophoneTvChannels } from '../connectors/channels.js';
 import {
   getResearchRegistryPayload,
   probeCatalogResearchApis,
+  syncVerifiedResearchProviders,
   wireAllResearchEntries,
   wireSingleResearchEntry,
 } from '../connectors/researchRegistry.js';
@@ -27,6 +28,10 @@ import {
   fetchUnifiedDiscoveryCatalog,
   resolveDiscoveryDetailById,
 } from '../connectors/animeCatalog.js';
+import {
+  fetchCinemetaCatalog,
+  resolveCinemetaDetail,
+} from '../connectors/cinemeta.js';
 import {
   enrichMediaStreamsFromArchive,
   fetchDeepArchiveCatalog,
@@ -50,6 +55,7 @@ import {
   isAllowedSubtitleHost,
 } from '../connectors/opensubtitles.js';
 import {
+  activateAllCompatibleProviders,
   createModularProvider,
   deleteCustomProvider,
   findAuthorizedDownloadStream,
@@ -59,10 +65,16 @@ import {
   listProviders,
   refreshProviderHealth,
   resolveAuthorizedSourcesForMedia,
+  sortVideoSourcesByVfPriority,
   updatePlayerState,
   updateProviderState,
   verifyAllSources,
 } from '../connectors/providers.js';
+import {
+  getFailoverStatusSnapshot,
+  setPreferredProvider,
+  type FailoverDomain,
+} from '../connectors/providerFailover.js';
 import {
   discoverMovieBoxMirrors,
   listAdapterFamilies,
@@ -207,6 +219,9 @@ async function resolveMediaById(mediaId: string): Promise<MediaItem | null> {
   if (mediaId.startsWith('tmdb:')) {
     return await fetchTmdbDetail(mediaId);
   }
+  if (mediaId.startsWith('cinemeta:')) {
+    return await resolveCinemetaDetail(mediaId);
+  }
   if (mediaId.startsWith('anilist:') || mediaId.startsWith('kitsu:') || mediaId.startsWith('jikan:')) {
     return await resolveDiscoveryDetailById(mediaId);
   }
@@ -222,8 +237,8 @@ async function resolveMediaById(mediaId: string): Promise<MediaItem | null> {
       category: custom.category,
       title: custom.title,
       overview: 'Flux autorisé configuré dans KORA.',
-      poster: '/src/assets/images/kora_open_film_1796315063455.jpg',
-      backdrop: '/src/assets/images/kora_hero_cinema_1796315062933.jpg',
+      poster: '/src/assets/images/open_cinema_poster_1797153770397.jpg',
+      backdrop: '/src/assets/images/cinema_atelier_hero_1797153769912.jpg',
       year: '2026',
       rating: 8.0,
       genres: ['Autorisé'],
@@ -270,8 +285,8 @@ function getAllDownloadableCatalog(includeAdultOnly = false): MediaItem[] {
     category: c.category,
     title: c.title,
     overview: 'Flux autorisé disponible en lecture et téléchargement direct sur KORA.',
-    poster: '/src/assets/images/kora_open_film_1796315063455.jpg',
-    backdrop: '/src/assets/images/kora_hero_cinema_1796315062933.jpg',
+    poster: '/src/assets/images/open_cinema_poster_1797153770397.jpg',
+    backdrop: '/src/assets/images/cinema_atelier_hero_1797153769912.jpg',
     year: '2026',
     rating: 8.0,
     genres: ['Autorisé', 'Téléchargement direct'],
@@ -375,22 +390,33 @@ function buildZipArchive(entries: Array<{ name: string; data: Buffer }>): Buffer
 }
 
 function prioritizeModernMedia(items: MediaItem[]): MediaItem[] {
-  const modernOrFrench = items.filter((m) => {
-    const yr = Number(m.year);
-    const isModern = Number.isFinite(yr) && yr >= 1995;
-    const isFrench =
-      m.genres.some((g) => g.toUpperCase() === 'VF' || g.toLowerCase().includes('français')) ||
-      m.title.toLowerCase().includes('(vf)') ||
-      m.title.toLowerCase().includes('version française');
-    return isModern || isFrench;
-  });
-  const rest = items.filter((m) => !modernOrFrench.includes(m));
-  return [...shuffleArray(modernOrFrench), ...shuffleArray(rest)];
+  const isFrenchItem = (m: MediaItem) =>
+    m.genres.some((g) => g.toUpperCase() === 'VF' || g.toLowerCase().includes('français')) ||
+    m.title.toLowerCase().includes('(vf)') ||
+    m.title.toLowerCase().includes('version française');
+
+  const playableVf = items.filter((m) => m.authorizedPlayback && isFrenchItem(m));
+  const playableModern = items.filter((m) => m.authorizedPlayback && !isFrenchItem(m) && Number(m.year) >= 1995);
+  const playableRest = items.filter((m) => m.authorizedPlayback && !playableVf.includes(m) && !playableModern.includes(m));
+  const nonPlayable = items.filter((m) => !m.authorizedPlayback);
+  return [...playableVf, ...shuffleArray(playableModern), ...shuffleArray(playableRest), ...nonPlayable];
 }
 
 export function createApiRouter(): express.Router {
   const router = express.Router();
   router.use(attachUser);
+
+  // Activate all compatible/verified providers, players, and adapter families on router boot
+  try {
+    syncVerifiedResearchProviders();
+  } catch {
+    // Non-blocking safeguard
+  }
+
+  router.get('/providers/failover-status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getFailoverStatusSnapshot());
+  });
 
   // ---------------- AUTHENTICATION & ADMIN BOOTSTRAP ----------------
   router.get('/auth/bootstrap-status', (_req, res) => {
@@ -563,13 +589,23 @@ export function createApiRouter(): express.Router {
   router.get('/homepage', async (req: AuthenticatedRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const hasTmdb = Boolean(getEffectiveApiKey('TMDB_API_KEY'));
-    const [football, cccItems, wmcItems] = await Promise.all([
+    const [football, deepMovies, deepSeries, deepAnime, cccItems, wmcItems] = await Promise.all([
       fetchFootballHub(),
-      fetchMediaCccCatalog(4).catch(() => []),
-      fetchWikimediaCatalog(4).catch(() => []),
+      fetchDeepArchiveCatalog('movies', 6).catch(() => []),
+      fetchDeepArchiveCatalog('series', 6).catch(() => []),
+      fetchDeepArchiveCatalog('anime', 6).catch(() => []),
+      fetchMediaCccCatalog(8).catch(() => []),
+      fetchWikimediaCatalog(8).catch(() => []),
     ]);
 
-    const catalog = dedupeMedia([...getAllDownloadableCatalog(), ...cccItems, ...wmcItems]);
+    const catalog = dedupeMedia([
+      ...getAllDownloadableCatalog(),
+      ...deepMovies,
+      ...deepSeries,
+      ...deepAnime,
+      ...cccItems,
+      ...wmcItems,
+    ]);
     const movies = prioritizeModernMedia(catalog.filter((m) => m.category === 'movies'));
     const series = prioritizeModernMedia(catalog.filter((m) => m.category === 'series'));
     const anime = prioritizeModernMedia(catalog.filter((m) => m.category === 'anime'));
@@ -617,10 +653,10 @@ export function createApiRouter(): express.Router {
 
     res.json({
       hero,
-      trending: trending.slice(0, 12),
-      movies: movies.slice(0, 16),
-      series: series.slice(0, 16),
-      anime: anime.slice(0, 16),
+      trending: trending.slice(0, 16),
+      movies: movies.slice(0, 20),
+      series: series.slice(0, 18),
+      anime: anime.slice(0, 18),
       footballMatches: football.matches.slice(0, 6),
       footballNews: football.news.slice(0, 4),
       continueWatching,
@@ -652,13 +688,18 @@ export function createApiRouter(): express.Router {
 
     if (category === 'movies' || category === 'series' || category === 'anime') {
       const staticItems = getAllDownloadableCatalog().filter((m) => m.category === category);
-      const [deepItems, cccItems, wmcItems] = await Promise.all([
-        fetchDeepArchiveCatalog(category, 8).catch(() => []),
-        category === 'movies' ? fetchMediaCccCatalog(6).catch(() => []) : Promise.resolve([]),
-        category === 'movies' || category === 'anime' ? fetchWikimediaCatalog(6).catch(() => []) : Promise.resolve([]),
+      const [deepItems, cccItems, wmcItems, cinemetaItems] = await Promise.all([
+        fetchDeepArchiveCatalog(category, 14).catch(() => []),
+        category === 'movies' ? fetchMediaCccCatalog(10).catch(() => []) : Promise.resolve([]),
+        category === 'movies' || category === 'anime' ? fetchWikimediaCatalog(10).catch(() => []) : Promise.resolve([]),
+        category === 'movies' || category === 'series'
+          ? fetchCinemetaCatalog(category === 'movies' ? 'movie' : 'series', 14).catch(() => [])
+          : Promise.resolve([]),
       ]);
       const extraOpen = [...cccItems, ...wmcItems].filter((m) => m.category === category);
-      const items = prioritizeModernMedia(dedupeMedia([...staticItems, ...extraOpen, ...deepItems]));
+      const items = prioritizeModernMedia(
+        dedupeMedia([...staticItems, ...extraOpen, ...deepItems, ...cinemetaItems])
+      );
       res.json({ category, items });
       return;
     }
@@ -708,17 +749,21 @@ export function createApiRouter(): express.Router {
   router.get('/manga', async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q : '';
     const tag = typeof req.query.tag === 'string' ? req.query.tag : '';
+    const rawLang = typeof req.query.lang === 'string' ? req.query.lang : 'fr-priority';
+    const lang = rawLang === 'fr' || rawLang === 'all' ? rawLang : 'fr-priority';
     const page = typeof req.query.page === 'string' && Number.isFinite(Number(req.query.page))
       ? Math.max(1, Math.floor(Number(req.query.page)))
       : 1;
-    const items = await fetchMangaCatalog({ query: q, tag, page, limit: 24 });
+    const items = await fetchMangaCatalog({ query: q, tag, page, limit: 24, lang });
     res.json({ items, page });
   });
 
   router.get('/manga/:mangaId/chapters', async (req, res) => {
     const mangaId = safeText(req.params.mangaId, 80);
-    const chapters = await fetchMangaChapters(mangaId);
-    res.json({ chapters });
+    const rawLang = typeof req.query.lang === 'string' ? req.query.lang : 'fr-priority';
+    const langMode = rawLang === 'fr' || rawLang === 'all' ? rawLang : 'fr-priority';
+    const chapters = await fetchMangaChapters(mangaId, langMode);
+    res.json({ chapters, langMode });
   });
 
   router.get('/manga/chapter/:chapterId/pages', async (req, res) => {
@@ -945,16 +990,39 @@ export function createApiRouter(): express.Router {
       enrichMediaStreamsFromArchive(media).catch(() => ({ extraSources: [], extraSubtitles: [] })),
       fetchSubtitlesForMedia(media.id, media.title),
     ]);
-    const localSources = resolveAuthorizedSourcesForMedia(media);
+    let localSources = resolveAuthorizedSourcesForMedia(media);
 
-    // Deduplicate video sources by normalized URL while preferring local SQLite & multi-quality entries
+    // Live cross-match open-licensed streams (VF priority) if a metadata-only item has no resolved streams yet
+    let crossMatchedSources: typeof localSources = [];
+    if (localSources.length === 0 && archiveEnrichment.extraSources.length === 0 && adapterSources.length === 0) {
+      const [iaVf, iaBase] = await Promise.all([
+        searchInternetArchivePlayable(`${media.title} VF`, 1).catch(() => []),
+        searchInternetArchivePlayable(media.title, 1).catch(() => []),
+      ]);
+      const match = [...iaVf, ...iaBase].find((cand) => {
+        const a = cand.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const b = media.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+        return a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a));
+      });
+      if (match) {
+        crossMatchedSources = resolveAuthorizedSourcesForMedia(match);
+      }
+    }
+
+    // Deduplicate video sources by normalized URL and strictly prioritize VF -> VOSTFR -> Multi -> VO
     const seenSourceUrls = new Set<string>();
-    const allSources = [...localSources, ...archiveEnrichment.extraSources, ...adapterSources].filter((s) => {
+    const rawCombined = [
+      ...localSources,
+      ...archiveEnrichment.extraSources,
+      ...adapterSources,
+      ...crossMatchedSources,
+    ].filter((s) => {
       const key = `${s.episodeNumber ?? 1}::${s.url}`;
       if (seenSourceUrls.has(key)) return false;
       seenSourceUrls.add(key);
       return true;
     });
+    const allSources = sortVideoSourcesByVfPriority(rawCombined, 'vf');
 
     const requestedEpisode =
       typeof req.query.episode === 'string' && Number.isFinite(Number(req.query.episode))
@@ -2072,6 +2140,35 @@ export function createApiRouter(): express.Router {
       return;
     }
     res.json({ ok: true });
+  });
+
+  router.post('/admin/providers/activate-all', requireAdmin, (_req, res) => {
+    const result = activateAllCompatibleProviders();
+    res.json({
+      ...result,
+      failover: getFailoverStatusSnapshot(),
+    });
+  });
+
+  router.post('/admin/providers/failover-prefer', requireAdmin, (req, res) => {
+    const domain = req.body?.domain as FailoverDomain | undefined;
+    const providerId = safeText(req.body?.providerId, 80);
+    if (
+      domain !== 'movies' &&
+      domain !== 'series' &&
+      domain !== 'anime' &&
+      domain !== 'manga' &&
+      domain !== 'football'
+    ) {
+      res.status(400).json({ error: 'Domaine de bascule invalide.' });
+      return;
+    }
+    const updated = setPreferredProvider(domain, providerId);
+    if (!updated.ok) {
+      res.status(400).json({ error: updated.error });
+      return;
+    }
+    res.json({ failover: updated.snapshot });
   });
 
   router.post('/admin/providers/verify-all', requireAdmin, async (_req, res) => {

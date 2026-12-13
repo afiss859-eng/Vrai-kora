@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { db } from '../db.js';
 import { safeText, validateExternalUrl } from '../security.js';
+import { syncVerifiedResearchProviders } from './researchRegistry.js';
 import type {
   AuthorizationStatus,
   MediaItem,
@@ -82,6 +83,33 @@ export function listProviders(): ProviderConnector[] {
 export function listPlayers(): PlayerAdapter[] {
   const rows = db.prepare('SELECT * FROM players ORDER BY enabled DESC, codename ASC').all() as PlayerRow[];
   return rows.map(rowToPlayer);
+}
+
+export function activateAllCompatibleProviders(): {
+  activatedProviders: number;
+  activatedPlayers: number;
+  activatedAdapters: number;
+  wiredResearchCount: number;
+  providers: ProviderConnector[];
+  players: PlayerAdapter[];
+} {
+  const wiredResearchCount = syncVerifiedResearchProviders();
+  const providerInfo = db
+    .prepare("UPDATE providers SET enabled = 1 WHERE authorization_status != 'requires_authorization'")
+    .run();
+  const playerInfo = db
+    .prepare("UPDATE players SET enabled = 1 WHERE authorization_status != 'requires_authorization'")
+    .run();
+  const adapterInfo = db.prepare('UPDATE adapter_configs SET enabled = 1, updated_at = ?').run(new Date().toISOString());
+
+  return {
+    activatedProviders: providerInfo.changes,
+    activatedPlayers: playerInfo.changes,
+    activatedAdapters: adapterInfo.changes,
+    wiredResearchCount,
+    providers: listProviders(),
+    players: listPlayers(),
+  };
 }
 
 export function createModularProvider(input: {
@@ -608,7 +636,60 @@ export function resolveAuthorizedSourcesForMedia(media: MediaItem): VideoSource[
     });
   }
 
-  return sources;
+  return sortVideoSourcesByVfPriority(sources, 'vf');
+}
+
+function getLanguagePriorityRank(languageRaw: string, titleOrUrl: string, preferred: 'vf' | 'vostfr' | 'vo' = 'vf'): number {
+  const text = `${languageRaw} ${titleOrUrl}`.toLowerCase();
+  const isVf = /\b(vf|vff|truefrench|french|fran[cç]ais|version\s+fran[cç]aise)\b/.test(text) || /^fr\b/.test(text.trim());
+  const isVostfr = /\b(vostfr|subfrench|sous-titr[ée]?\s*fr)\b/.test(text);
+  const isMulti = /\b(multi|universel|fr\s*\/\s*en)\b/.test(text);
+
+  if (preferred === 'vf') {
+    if (isVf) return 0;
+    if (isVostfr) return 1;
+    if (isMulti) return 2;
+    return 3;
+  }
+  if (preferred === 'vostfr') {
+    if (isVostfr) return 0;
+    if (isVf) return 1;
+    if (isMulti) return 2;
+    return 3;
+  }
+  if (!isVf && !isVostfr) return 0;
+  if (isMulti) return 1;
+  return 2;
+}
+
+function getQualityRank(quality: VideoSource['quality']): number {
+  switch (quality) {
+    case '1080p':
+      return 0;
+    case '720p':
+      return 1;
+    case 'HD':
+      return 2;
+    case '480p':
+      return 3;
+    default:
+      return 4;
+  }
+}
+
+export function sortVideoSourcesByVfPriority(
+  sources: VideoSource[],
+  preferred: 'vf' | 'vostfr' | 'vo' = 'vf'
+): VideoSource[] {
+  return [...sources].sort((a, b) => {
+    const epDiff = (a.episodeNumber ?? 1) - (b.episodeNumber ?? 1);
+    if (epDiff !== 0) return epDiff;
+    const langDiff =
+      getLanguagePriorityRank(a.language, `${a.providerName} ${a.url}`, preferred) -
+      getLanguagePriorityRank(b.language, `${b.providerName} ${b.url}`, preferred);
+    if (langDiff !== 0) return langDiff;
+    return getQualityRank(a.quality) - getQualityRank(b.quality);
+  });
 }
 
 function buildUrlVariants(candidateUrl: string): string[] {

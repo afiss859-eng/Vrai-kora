@@ -115,24 +115,24 @@ export function ProfileHubView({
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-8 sm:py-8">
-      {/* User Card matching frame 00:52 */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#16181F] p-5">
+      {/* User Card */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#131214] p-5">
         <div className="flex min-w-0 items-center gap-3.5">
           {user ? (
             <div
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-extrabold text-[#090A0D]"
-              style={{ backgroundColor: user.avatarColor || '#14E3A2' }}
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-xl font-extrabold text-[#09090B]"
+              style={{ backgroundColor: user.avatarColor || '#FF5533' }}
             >
               {user.name.slice(0, 1).toUpperCase()}
             </div>
           ) : (
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#1E2028] text-zinc-300">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#1C1A1E] text-zinc-300">
               <User className="h-6 w-6" aria-hidden="true" />
             </div>
           )}
 
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold text-white">
+            <h1 className="truncate font-display text-lg font-bold text-[#F4EFE6]">
               {user ? user.name : guestMode ? 'Mode Invité KORA' : 'Bienvenue sur KORA'}
             </h1>
             <p className="mt-0.5 truncate text-xs text-zinc-400 font-mono-nums">
@@ -147,7 +147,7 @@ export function ProfileHubView({
           <button
             type="button"
             onClick={onLogout}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-[#1E2028] px-4 py-2 text-xs font-semibold text-zinc-200 hover:border-red-400/50 hover:text-red-300"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#1C1A1E] px-4 py-2 text-xs font-semibold text-zinc-200 hover:border-red-400/50 hover:text-red-300"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>Déconnexion</span>
@@ -156,20 +156,20 @@ export function ProfileHubView({
           <button
             type="button"
             onClick={onRequireAuth}
-            className="min-h-[42px] rounded-full bg-[#14E3A2] px-5 py-2 text-xs font-bold text-[#090A0D] hover:opacity-95"
+            className="min-h-[42px] rounded-lg bg-[#FF5533] px-5 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D]"
           >
             Se connecter / S’inscrire
           </button>
         )}
       </div>
 
-      {/* 5-Icon KORA Capability Strip (warm gold framing, zero fake paywalls) */}
-      <div className="rounded-2xl border border-[#E8C67B]/25 bg-gradient-to-r from-[#261E0E] via-[#342914] to-[#1A160D] p-4 sm:p-5">
+      {/* Architectural 5-Icon KORA Capability Strip */}
+      <div className="rounded-2xl border border-[#FF5533]/25 bg-gradient-to-r from-[#1B1312] via-[#171416] to-[#131214] p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2 pb-3">
-          <span className="text-xs font-bold text-[#FAF0D7] sm:text-sm">
-            Expérience KORA Directe &amp; Ouverte
+          <span className="font-display text-xs font-bold text-[#F4EFE6] sm:text-sm">
+            Atelier Cinéma KORA · Accès Direct &amp; Ouvert
           </span>
-          <span className="text-[11px] font-medium text-[#E8C67B]">100% inclus</span>
+          <span className="text-[11px] font-semibold text-[#FF6F52] font-mono-nums">100% inclus</span>
         </div>
 
         <div className="grid grid-cols-5 gap-2 text-center">
@@ -183,30 +183,32 @@ export function ProfileHubView({
             const Icon = feat.icon;
             return (
               <div key={feat.label} className="flex flex-col items-center gap-1.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E8C67B]/35 bg-[#E8C67B]/10 text-[#F4D99A]">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#FF5533]/35 bg-[#FF5533]/12 text-[#FF6F52]">
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <span className="text-[10px] font-medium text-[#FAF0D7] sm:text-xs">{feat.label}</span>
+                <span className="text-[10px] font-medium text-[#F4EFE6] sm:text-xs">{feat.label}</span>
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* KORA Cloud Synchronization (Module G) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#16181F] p-4 sm:p-5">
+      {/* KORA Cloud Synchronization */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#131214] p-4 sm:p-5">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#14E3A2]/30 bg-[#14E3A2]/10 text-[#14E3A2]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#FF5533]/30 bg-[#FF5533]/10 text-[#FF6F52]">
             <Cloud className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-white">KORA Cloud · Sauvegarde &amp; Synchronisation</h2>
+            <h2 className="font-display text-sm font-bold text-[#F4EFE6]">
+              KORA Cloud · Sauvegarde &amp; Synchronisation
+            </h2>
             <p className="mt-0.5 text-xs text-zinc-400 font-mono-nums">
               {user && cloudState
                 ? `${cloudState.cloudItems.length} médias · ${cloudState.bookmarks.length} signets · ${cloudState.favoritesCount} favoris synchronisés`
                 : 'Connectez votre compte pour synchroniser votre bibliothèque, signets et historique entre appareils.'}
             </p>
-            {cloudNotice && <p className="mt-1 text-xs text-[#14E3A2]">{cloudNotice}</p>}
+            {cloudNotice && <p className="mt-1 text-xs text-emerald-400">{cloudNotice}</p>}
           </div>
         </div>
 
@@ -214,23 +216,23 @@ export function ProfileHubView({
           type="button"
           disabled={syncingCloud}
           onClick={() => void handleSyncCloud()}
-          className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#14E3A2] px-4 py-2 text-xs font-bold text-[#090A0D] disabled:opacity-50 whitespace-nowrap"
+          className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#FF5533] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-50 whitespace-nowrap"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${syncingCloud ? 'animate-spin' : ''}`} />
           <span>{user ? (syncingCloud ? 'Synchronisation...' : 'Synchroniser') : 'Connecter pour synchroniser'}</span>
         </button>
       </div>
 
-      {/* Clean Tappable Navigation Rows matching frame 00:52 */}
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#16181F] divide-y divide-white/10">
+      {/* Clean Tappable Navigation Rows */}
+      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#131214] divide-y divide-white/10">
         <button
           type="button"
           onClick={() => onNavigate('browser')}
           className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]"
         >
           <div className="flex items-center gap-3">
-            <Compass className="h-5 w-5 text-[#14E3A2]" aria-hidden="true" />
-            <span className="text-sm font-medium text-white">Navigateur &amp; Détecteur média</span>
+            <Compass className="h-5 w-5 text-[#FF6F52]" aria-hidden="true" />
+            <span className="text-sm font-medium text-[#F4EFE6]">Navigateur &amp; Détecteur média</span>
           </div>
           <ChevronRight className="h-4 w-4 text-zinc-400" />
         </button>
@@ -241,8 +243,8 @@ export function ProfileHubView({
           className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]"
         >
           <div className="flex items-center gap-3">
-            <Download className="h-5 w-5 text-[#14E3A2]" aria-hidden="true" />
-            <span className="text-sm font-medium text-white">Téléchargements directs</span>
+            <Download className="h-5 w-5 text-[#FF6F52]" aria-hidden="true" />
+            <span className="text-sm font-medium text-[#F4EFE6]">Téléchargements directs</span>
           </div>
           <div className="flex items-center gap-2 text-xs text-zinc-400 font-mono-nums">
             <span>{downloads.length}</span>
@@ -256,8 +258,8 @@ export function ProfileHubView({
           className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]"
         >
           <div className="flex items-center gap-3">
-            <Tv className="h-5 w-5 text-[#14E3A2]" aria-hidden="true" />
-            <span className="text-sm font-medium text-white">Chaînes TV francophones</span>
+            <Tv className="h-5 w-5 text-[#FF6F52]" aria-hidden="true" />
+            <span className="text-sm font-medium text-[#F4EFE6]">Chaînes TV francophones</span>
           </div>
           <ChevronRight className="h-4 w-4 text-zinc-400" />
         </button>
@@ -268,8 +270,8 @@ export function ProfileHubView({
           className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]"
         >
           <div className="flex items-center gap-3">
-            <ShieldAlert className="h-5 w-5 text-[#E8C67B]" aria-hidden="true" />
-            <span className="text-sm font-medium text-white">Espace 18+ (Cinéma mature)</span>
+            <ShieldAlert className="h-5 w-5 text-[#F5A623]" aria-hidden="true" />
+            <span className="text-sm font-medium text-[#F4EFE6]">Espace 18+ (Cinéma mature)</span>
           </div>
           <ChevronRight className="h-4 w-4 text-zinc-400" />
         </button>
@@ -280,8 +282,8 @@ export function ProfileHubView({
           className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]"
         >
           <div className="flex items-center gap-3">
-            <Settings className="h-5 w-5 text-[#14E3A2]" aria-hidden="true" />
-            <span className="text-sm font-medium text-white">Sources &amp; Console Admin</span>
+            <Settings className="h-5 w-5 text-[#FF6F52]" aria-hidden="true" />
+            <span className="text-sm font-medium text-[#F4EFE6]">Sources &amp; Console Admin</span>
           </div>
           <ChevronRight className="h-4 w-4 text-zinc-400" />
         </button>
@@ -289,30 +291,30 @@ export function ProfileHubView({
 
       {/* Quick Counters Summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-white/10 bg-[#16181F] p-4">
+        <div className="rounded-xl border border-white/10 bg-[#131214] p-4">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <Clock className="h-4 w-4 text-[#14E3A2]" aria-hidden="true" />
+            <Clock className="h-4 w-4 text-[#FF6F52]" aria-hidden="true" />
             <span>Historique</span>
           </div>
-          <p className="mt-1.5 text-xl font-bold text-white font-mono-nums">{history.length}</p>
+          <p className="mt-1.5 text-xl font-bold text-[#F4EFE6] font-mono-nums">{history.length}</p>
         </div>
-        <div className="rounded-xl border border-white/10 bg-[#16181F] p-4">
+        <div className="rounded-xl border border-white/10 bg-[#131214] p-4">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <Bookmark className="h-4 w-4 text-[#14E3A2]" aria-hidden="true" />
+            <Bookmark className="h-4 w-4 text-[#FF6F52]" aria-hidden="true" />
             <span>Ma liste</span>
           </div>
-          <p className="mt-1.5 text-xl font-bold text-white font-mono-nums">{favorites.length}</p>
+          <p className="mt-1.5 text-xl font-bold text-[#F4EFE6] font-mono-nums">{favorites.length}</p>
         </div>
-        <div className="col-span-2 rounded-xl border border-white/10 bg-[#16181F] p-4 sm:col-span-1">
+        <div className="col-span-2 rounded-xl border border-white/10 bg-[#131214] p-4 sm:col-span-1">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <Download className="h-4 w-4 text-[#14E3A2]" aria-hidden="true" />
+            <Download className="h-4 w-4 text-[#FF6F52]" aria-hidden="true" />
             <span>Téléchargements</span>
           </div>
-          <p className="mt-1.5 text-xl font-bold text-white font-mono-nums">{downloads.length}</p>
+          <p className="mt-1.5 text-xl font-bold text-[#F4EFE6] font-mono-nums">{downloads.length}</p>
         </div>
       </div>
 
-      {/* Embedded Library (History + Favorites) */}
+      {/* Embedded Library */}
       <LibraryView
         user={user}
         guestMode={guestMode}

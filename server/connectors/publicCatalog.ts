@@ -474,7 +474,7 @@ export const OPEN_CINEMA_CATALOG: MediaItem[] = [
     overview:
       'Une jeune guerrière parcourt des terres hostiles et des cités oubliées à la recherche de Scales, le jeune dragon qu’elle a recueilli et perdu dans la tempête.',
     poster: 'https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg',
-    backdrop: '/src/assets/images/kora_hero_cinema_1796315062933.jpg',
+    backdrop: '/src/assets/images/cinema_atelier_hero_1797153769912.jpg',
     year: '2010',
     rating: 8.5,
     durationMinutes: 15,

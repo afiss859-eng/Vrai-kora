@@ -81,6 +81,14 @@ async function fetchArchiveMetadata(identifier: string): Promise<ArchiveMetadata
   }
 }
 
+function detectArchiveLanguage(text: string, metaLang?: string | string[]): string {
+  const joinedLang = Array.isArray(metaLang) ? metaLang.join(' ') : metaLang || '';
+  const combined = `${text} ${joinedLang}`.toLowerCase();
+  if (/\b(vostfr|subfrench|sous-titr[ée]?\s*fr)\b/.test(combined)) return 'VOSTFR';
+  if (/\b(vf|vff|truefrench|french|fran[cç]ais|fre|fra|version\s+fran[cç]aise)\b/.test(combined)) return 'VF';
+  return 'VO / Multi';
+}
+
 function upsertArchiveFilesToDb(
   identifier: string,
   mediaId: string,
@@ -88,8 +96,9 @@ function upsertArchiveFilesToDb(
   category: MediaCategory,
   licenseLabel: string,
   mp4Files: ArchiveMetaFile[],
-  episodeMode: boolean
-): Array<{ file: ArchiveMetaFile; quality: VideoSource['quality']; url: string; episodeNumber: number }> {
+  episodeMode: boolean,
+  detectedLanguage = 'VO / Multi'
+): Array<{ file: ArchiveMetaFile; quality: VideoSource['quality']; url: string; episodeNumber: number; language: string }> {
   const now = new Date().toISOString();
   const upsertStream = db.prepare(`
     INSERT INTO authorized_streams (
@@ -99,6 +108,7 @@ function upsertArchiveFilesToDb(
     ON CONFLICT(id) DO UPDATE SET
       stream_url = excluded.stream_url,
       quality = excluded.quality,
+      language = excluded.language,
       title = excluded.title
   `);
 
@@ -107,6 +117,7 @@ function upsertArchiveFilesToDb(
     quality: VideoSource['quality'];
     url: string;
     episodeNumber: number;
+    language: string;
   }> = [];
 
   mp4Files.forEach((file, idx) => {
@@ -115,6 +126,7 @@ function upsertArchiveFilesToDb(
     if (!streamUrl) return;
     const quality = inferQualityFromFile(file);
     const epNumber = episodeMode ? idx + 1 : 1;
+    const fileLang = detectArchiveLanguage(`${title} ${file.name}`, detectedLanguage);
     const suffix = episodeMode ? `Partie ${idx + 1}` : quality;
     upsertStream.run(
       `str-ia-${identifier.slice(0, 40)}-${idx + 1}-${quality}`,
@@ -123,12 +135,12 @@ function upsertArchiveFilesToDb(
       category,
       quality,
       streamUrl,
-      'VO / VOSTFR',
+      fileLang,
       licenseLabel,
       epNumber,
       now
     );
-    registered.push({ file, quality, url: streamUrl, episodeNumber: epNumber });
+    registered.push({ file, quality, url: streamUrl, episodeNumber: epNumber, language: fileLang });
   });
 
   return registered;
@@ -229,6 +241,13 @@ export async function searchInternetArchivePlayable(rawQuery: string, limit = 6)
             ? 'Licence Ouverte / Domaine Public (Internet Archive)'
             : 'Domaine Public (Internet Archive)';
 
+        const rawDesc = Array.isArray(doc.description) ? doc.description[0] : doc.description;
+        const cleanDesc = (rawDesc || 'Œuvre ouverte vérifiée sur Internet Archive.').replace(/<[^>]+>/g, ' ').trim();
+        const itemLang = detectArchiveLanguage(
+          `${doc.title || ''} ${doc.identifier} ${cleanDesc}`,
+          meta.metadata?.language
+        );
+
         const registered = upsertArchiveFilesToDb(
           doc.identifier,
           mediaId,
@@ -236,12 +255,14 @@ export async function searchInternetArchivePlayable(rawQuery: string, limit = 6)
           category,
           licenseLabel,
           selected,
-          episodeMode
+          episodeMode,
+          itemLang
         );
         if (registered.length === 0) return;
 
-        const rawDesc = Array.isArray(doc.description) ? doc.description[0] : doc.description;
-        const cleanDesc = (rawDesc || 'Œuvre ouverte vérifiée sur Internet Archive.').replace(/<[^>]+>/g, ' ').trim();
+        const genres = [category === 'anime' ? 'Animation' : 'Cinéma Libre', 'Internet Archive'];
+        if (itemLang === 'VF') genres.unshift('VF');
+        else if (itemLang === 'VOSTFR') genres.push('VOSTFR');
 
         results.push({
           id: mediaId,
@@ -254,10 +275,10 @@ export async function searchInternetArchivePlayable(rawQuery: string, limit = 6)
           backdrop: `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`,
           year: doc.year ? String(doc.year).slice(0, 4) : '—',
           rating: 7.7,
-          genres: [category === 'anime' ? 'Animation' : 'Cinéma Libre', 'Internet Archive'],
+          genres: genres.slice(0, 4),
           episodesCount: episodeMode ? registered.length : 1,
           seasonsCount: 1,
-          statusLabel: `Internet Archive · ${registered.length} flux HD · Téléchargement KORA`,
+          statusLabel: `Internet Archive · ${itemLang} · ${registered.length} flux HD`,
           authorizedPlayback: true,
           authorizedDownload: true,
           licenseName: licenseLabel,
@@ -272,6 +293,12 @@ export async function searchInternetArchivePlayable(rawQuery: string, limit = 6)
         });
       })
     );
+
+    results.sort((a, b) => {
+      const aVf = a.genres.includes('VF') ? 0 : a.genres.includes('VOSTFR') ? 1 : 2;
+      const bVf = b.genres.includes('VF') ? 0 : b.genres.includes('VOSTFR') ? 1 : 2;
+      return aVf - bVf;
+    });
 
     searchCache.set(cacheKey, { expires: Date.now() + 8 * 60 * 1000, items: results });
     return results;
@@ -291,11 +318,11 @@ export async function fetchDeepArchiveCatalog(
 
   const queriesByCategory: Record<Exclude<MediaCategory, 'football'>, string> = {
     movies:
-      'mediatype:movies AND collection:(opensource_movies OR feature_films) AND format:"MPEG4" AND year:[1995 TO 2026] AND (french OR francais OR vostfr OR sci-fi OR action OR animation)',
+      'mediatype:movies AND collection:(opensource_movies OR feature_films) AND format:"MPEG4" AND year:[1990 TO 2026] AND (french OR francais OR vf OR vostfr OR sci-fi OR action OR animation)',
     series:
-      'mediatype:movies AND collection:(opensource_movies OR classic_tv) AND format:"MPEG4" AND year:[1995 TO 2026] AND (episode OR series OR season)',
+      'mediatype:movies AND collection:(opensource_movies OR classic_tv) AND format:"MPEG4" AND year:[1985 TO 2026] AND (french OR francais OR episode OR series OR season)',
     anime:
-      'mediatype:movies AND collection:(animationandcartoons OR opensource_movies) AND format:"MPEG4" AND year:[2000 TO 2026] AND (anime OR animation OR blender)',
+      'mediatype:movies AND collection:(animationandcartoons OR opensource_movies) AND format:"MPEG4" AND year:[1995 TO 2026] AND (french OR vf OR vostfr OR anime OR animation OR blender)',
   };
 
   const lucene = queriesByCategory[category];
@@ -344,6 +371,13 @@ export async function fetchDeepArchiveCatalog(
           doc.licenseurl || meta.metadata?.licenseurl
             ? 'Licence Ouverte / Domaine Public (Internet Archive)'
             : 'Domaine Public (Internet Archive)';
+        const rawDesc = Array.isArray(doc.description) ? doc.description[0] : doc.description;
+        const cleanDesc = (rawDesc || 'Œuvre complète issue d’Internet Archive.').replace(/<[^>]+>/g, ' ').trim();
+        const itemLang = detectArchiveLanguage(
+          `${doc.title || ''} ${doc.identifier} ${cleanDesc}`,
+          meta.metadata?.language
+        );
+
         const registered = upsertArchiveFilesToDb(
           doc.identifier,
           mediaId,
@@ -351,12 +385,17 @@ export async function fetchDeepArchiveCatalog(
           category,
           licenseLabel,
           selected,
-          episodeMode
+          episodeMode,
+          itemLang
         );
         if (registered.length === 0) return;
 
-        const rawDesc = Array.isArray(doc.description) ? doc.description[0] : doc.description;
-        const cleanDesc = (rawDesc || 'Œuvre complète issue d’Internet Archive.').replace(/<[^>]+>/g, ' ').trim();
+        const genres = [
+          category === 'anime' ? 'Animation' : category === 'series' ? 'Série' : 'Cinéma',
+          'Internet Archive',
+        ];
+        if (itemLang === 'VF') genres.unshift('VF');
+        else if (itemLang === 'VOSTFR') genres.push('VOSTFR');
 
         items.push({
           id: mediaId,
@@ -369,13 +408,10 @@ export async function fetchDeepArchiveCatalog(
           backdrop: `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`,
           year: doc.year ? String(doc.year).slice(0, 4) : '—',
           rating: 7.8,
-          genres: [
-            category === 'anime' ? 'Animation' : category === 'series' ? 'Série' : 'Cinéma',
-            'Internet Archive',
-          ],
+          genres: genres.slice(0, 4),
           episodesCount: episodeMode ? registered.length : 1,
           seasonsCount: 1,
-          statusLabel: `Internet Archive · Multi-qualité · Téléchargement KORA`,
+          statusLabel: `Internet Archive · ${itemLang} · Multi-qualité`,
           authorizedPlayback: true,
           authorizedDownload: true,
           licenseName: licenseLabel,
@@ -390,6 +426,12 @@ export async function fetchDeepArchiveCatalog(
         });
       })
     );
+
+    items.sort((a, b) => {
+      const aVf = a.genres.includes('VF') ? 0 : a.genres.includes('VOSTFR') ? 1 : 2;
+      const bVf = b.genres.includes('VF') ? 0 : b.genres.includes('VOSTFR') ? 1 : 2;
+      return aVf - bVf;
+    });
 
     if (items.length > 0) {
       deepCatalogCache.set(category, { expires: Date.now() + 15 * 60 * 1000, items });
@@ -427,6 +469,10 @@ export async function enrichMediaStreamsFromArchive(media: MediaItem): Promise<{
   const files = meta.files ?? [];
   const { selected, episodeMode } = pickQualityAndEpisodeFiles(files);
   const licenseLabel = media.licenseName || 'Domaine Public (Internet Archive)';
+  const itemLang = detectArchiveLanguage(
+    `${media.title} ${media.externalId} ${media.genres.join(' ')}`,
+    meta.metadata?.language
+  );
   const registered = upsertArchiveFilesToDb(
     media.externalId,
     media.id,
@@ -434,18 +480,19 @@ export async function enrichMediaStreamsFromArchive(media: MediaItem): Promise<{
     media.category,
     licenseLabel,
     selected,
-    episodeMode
+    episodeMode,
+    itemLang
   );
 
   const extraSources: VideoSource[] = registered.map((r, idx) => ({
     id: `ia-deep-${media.externalId}-${idx}-${r.quality}`,
     providerId: 'svc-open-cinema',
-    providerName: 'Internet Archive (Multi-qualité)',
+    providerName: `Internet Archive (${r.language})`,
     playerName: 'Lecteur HTML5 / MP4',
     playerType: 'mp4',
     quality: r.quality,
     url: r.url,
-    language: 'VO / VF',
+    language: r.language,
     authorized: true,
     authorizedDownload: true,
     licenseLabel,

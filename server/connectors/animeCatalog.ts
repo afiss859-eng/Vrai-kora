@@ -1,4 +1,6 @@
 import { searchInternetArchivePlayable } from './archiveDiscovery.js';
+import { searchWikimediaCatalog } from './openVideoProviders.js';
+import { recordProviderOutcome } from './providerFailover.js';
 import { OPEN_CINEMA_CATALOG } from './publicCatalog.js';
 import { searchTmdb, fetchTmdbByCategory } from './tmdb.js';
 import { safeText } from '../security.js';
@@ -12,6 +14,25 @@ const cache = new Map<string, { expires: number; items: MediaItem[] }>();
 
 function stripHtml(text: string): string {
   return text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+async function findOpenPlayableMatchWithVf(title: string): Promise<MediaItem | null> {
+  const norm = title.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!norm || norm.length < 3) return null;
+
+  const [iaVf, iaBase, wmc] = await Promise.all([
+    searchInternetArchivePlayable(`${title} VF`, 2).catch(() => []),
+    searchInternetArchivePlayable(title, 2).catch(() => []),
+    searchWikimediaCatalog(title, 2).catch(() => []),
+  ]);
+
+  const candidates = [...iaVf, ...iaBase, ...wmc];
+  const prefix = title.toLowerCase().slice(0, Math.min(8, title.length)).trim();
+  const matched = candidates.find((c) => {
+    const cNorm = c.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return cNorm.includes(norm) || norm.includes(cNorm) || (prefix.length >= 4 && c.title.toLowerCase().includes(prefix));
+  });
+  return matched ?? null;
 }
 
 function findMatchingDirectPlayableId(title: string): string | null {
@@ -53,6 +74,7 @@ export async function fetchAniListAnime(
     }
   `;
 
+  const start = Date.now();
   try {
     const res = await fetch(ANILIST_GRAPHQL, {
       method: 'POST',
@@ -72,7 +94,11 @@ export async function fetchAniListAnime(
       }),
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      recordProviderOutcome('anime', 'svc-anilist', { ok: false, latencyMs: Date.now() - start, error: `HTTP ${res.status}` });
+      return [];
+    }
+    recordProviderOutcome('anime', 'svc-anilist', { ok: true, latencyMs: Date.now() - start });
     const json = (await res.json()) as {
       data?: {
         Page?: {
@@ -118,7 +144,12 @@ export async function fetchAniListAnime(
         licenseName: 'AniList GraphQL API',
       };
     });
-  } catch {
+  } catch (err) {
+    recordProviderOutcome('anime', 'svc-anilist', {
+      ok: false,
+      latencyMs: Date.now() - start,
+      error: err instanceof Error ? err.message : 'Erreur AniList',
+    });
     return [];
   }
 }
@@ -142,6 +173,7 @@ export async function fetchKitsuAnime(
     params.set('filter[categories]', options.genre.toLowerCase());
   }
 
+  const kitsuStart = Date.now();
   try {
     const res = await fetch(`${KITSU_API}/anime?${params.toString()}`, {
       headers: {
@@ -150,7 +182,11 @@ export async function fetchKitsuAnime(
       },
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      recordProviderOutcome('anime', 'svc-kitsu', { ok: false, latencyMs: Date.now() - kitsuStart, error: `HTTP ${res.status}` });
+      return [];
+    }
+    recordProviderOutcome('anime', 'svc-kitsu', { ok: true, latencyMs: Date.now() - kitsuStart });
     const json = (await res.json()) as {
       data?: Array<{
         id: string;
@@ -196,7 +232,12 @@ export async function fetchKitsuAnime(
           licenseName: 'Kitsu JSON:API',
         };
       });
-  } catch {
+  } catch (err) {
+    recordProviderOutcome('anime', 'svc-kitsu', {
+      ok: false,
+      latencyMs: Date.now() - kitsuStart,
+      error: err instanceof Error ? err.message : 'Erreur Kitsu',
+    });
     return [];
   }
 }
@@ -211,12 +252,17 @@ export async function fetchJikanAnime(
     ? `${JIKAN_API}/anime?q=${encodeURIComponent(query.trim())}&limit=${limit}&page=${page}&sfw=true`
     : `${JIKAN_API}/top/anime?limit=${limit}&page=${page}&sfw=true`;
 
+  const jikanStart = Date.now();
   try {
     const res = await fetch(endpoint, {
       headers: { Accept: 'application/json', 'User-Agent': 'KORA-Jikan/2.0' },
       signal: AbortSignal.timeout(4000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      recordProviderOutcome('anime', 'svc-jikan', { ok: false, latencyMs: Date.now() - jikanStart, error: `HTTP ${res.status}` });
+      return [];
+    }
+    recordProviderOutcome('anime', 'svc-jikan', { ok: true, latencyMs: Date.now() - jikanStart });
     const json = (await res.json()) as {
       data?: Array<{
         mal_id: number;
@@ -254,7 +300,12 @@ export async function fetchJikanAnime(
         licenseName: 'Jikan MAL API v4',
       };
     });
-  } catch {
+  } catch (err) {
+    recordProviderOutcome('anime', 'svc-jikan', {
+      ok: false,
+      latencyMs: Date.now() - jikanStart,
+      error: err instanceof Error ? err.message : 'Erreur Jikan',
+    });
     return [];
   }
 }
@@ -354,9 +405,8 @@ export async function resolveDiscoveryDetailById(mediaId: string): Promise<Media
         durationMinutes: m.duration ?? 24,
       }));
 
-      // Cross-check if an open-licensed Internet Archive version exists
-      const iaMatches = await searchInternetArchivePlayable(title, 1);
-      const matchedPlayable = iaMatches.find((ia) => ia.title.toLowerCase().includes(title.toLowerCase().slice(0, 8)));
+      // Cross-check if an open-licensed Internet Archive or Wikimedia version exists (VF priority)
+      const matchedPlayable = await findOpenPlayableMatchWithVf(title);
 
       return {
         id: matchedPlayable ? matchedPlayable.id : mediaId,
@@ -432,13 +482,15 @@ export async function resolveDiscoveryDetailById(mediaId: string): Promise<Media
         }));
       }
 
+      const kitsuTitle = attrs.canonicalTitle || 'Anime Kitsu';
+      const matchedPlayable = await findOpenPlayableMatchWithVf(kitsuTitle);
       const rawRating = Number(attrs.averageRating || 0);
       return {
-        id: mediaId,
-        externalId: kitsuId,
-        sourceService: 'kitsu',
+        id: matchedPlayable ? matchedPlayable.id : mediaId,
+        externalId: matchedPlayable ? matchedPlayable.externalId : kitsuId,
+        sourceService: matchedPlayable ? 'open_cinema' : 'kitsu',
         category: 'anime',
-        title: attrs.canonicalTitle || 'Anime Kitsu',
+        title: kitsuTitle,
         overview: stripHtml(attrs.synopsis || ''),
         poster: attrs.posterImage?.large || '',
         backdrop: attrs.coverImage?.large || attrs.posterImage?.large || '',
@@ -448,9 +500,9 @@ export async function resolveDiscoveryDetailById(mediaId: string): Promise<Media
         episodesCount: attrs.episodeCount ?? episodes?.length,
         seasonsCount: 1,
         genres: ['Anime', 'Kitsu'],
-        authorizedPlayback: false,
-        authorizedDownload: false,
-        licenseName: 'Kitsu JSON:API',
+        authorizedPlayback: Boolean(matchedPlayable),
+        authorizedDownload: Boolean(matchedPlayable),
+        licenseName: matchedPlayable ? matchedPlayable.licenseName : 'Kitsu JSON:API',
         episodes,
       };
     } catch {
@@ -502,12 +554,14 @@ export async function resolveDiscoveryDetailById(mediaId: string): Promise<Media
         }));
       }
 
+      const jikanTitle = m.title_english || m.title || 'Anime';
+      const matchedPlayable = await findOpenPlayableMatchWithVf(jikanTitle);
       return {
-        id: mediaId,
-        externalId: String(m.mal_id),
-        sourceService: 'jikan',
+        id: matchedPlayable ? matchedPlayable.id : mediaId,
+        externalId: matchedPlayable ? matchedPlayable.externalId : String(m.mal_id),
+        sourceService: matchedPlayable ? 'open_cinema' : 'jikan',
         category: 'anime',
-        title: m.title_english || m.title || 'Anime',
+        title: jikanTitle,
         overview: stripHtml(m.synopsis || ''),
         poster: m.images?.jpg?.large_image_url || '',
         backdrop: m.images?.jpg?.large_image_url || '',
@@ -516,9 +570,9 @@ export async function resolveDiscoveryDetailById(mediaId: string): Promise<Media
         episodesCount: m.episodes ?? episodes?.length,
         seasonsCount: 1,
         genres: (m.genres ?? []).map((g) => g.name).slice(0, 4),
-        authorizedPlayback: false,
-        authorizedDownload: false,
-        licenseName: 'Jikan MAL API v4',
+        authorizedPlayback: Boolean(matchedPlayable),
+        authorizedDownload: Boolean(matchedPlayable),
+        licenseName: matchedPlayable ? matchedPlayable.licenseName : 'Jikan MAL API v4',
         episodes,
       };
     } catch {

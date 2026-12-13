@@ -1,4 +1,5 @@
 import { safeText, validateExternalUrl } from '../security.js';
+import { recordProviderOutcome } from './providerFailover.js';
 import type { MangaChapter, MangaItem, MangaPagesPayload } from '../../src/types/kora.js';
 
 const MANGADEX_API = 'https://api.mangadex.org';
@@ -89,6 +90,13 @@ function mapMangaDexItem(raw: MangaDexMangaRaw): MangaItem {
     .filter(Boolean)
     .slice(0, 4);
 
+  const languages = attrs.availableTranslatedLanguages ?? [];
+  const sortedLanguages = [...languages].sort((a, b) => {
+    const aFr = a.toLowerCase().startsWith('fr') ? 0 : 1;
+    const bFr = b.toLowerCase().startsWith('fr') ? 0 : 1;
+    return aFr - bFr;
+  });
+
   return {
     id: raw.id,
     source: 'mangadex',
@@ -99,7 +107,7 @@ function mapMangaDexItem(raw: MangaDexMangaRaw): MangaItem {
     year: attrs.year ? String(attrs.year) : '—',
     status: attrs.status || 'ongoing',
     tags: tags.length > 0 ? tags : ['Manga'],
-    availableLanguages: (attrs.availableTranslatedLanguages ?? []).slice(0, 8),
+    availableLanguages: sortedLanguages.slice(0, 8),
     contentRating: attrs.contentRating || 'safe',
   };
 }
@@ -109,70 +117,136 @@ export async function fetchMangaCatalog(options?: {
   tag?: string;
   page?: number;
   limit?: number;
+  lang?: 'fr' | 'fr-priority' | 'all';
 }): Promise<MangaItem[]> {
   const query = safeText(options?.query ?? '', 100);
   const tag = safeText(options?.tag ?? '', 40);
   const page = Math.max(1, options?.page ?? 1);
   const limit = Math.min(24, Math.max(6, options?.limit ?? 24));
+  const langMode = options?.lang ?? 'fr-priority';
   const offset = (page - 1) * limit;
 
-  const cacheKey = `${query.toLowerCase()}::${tag.toLowerCase()}::${page}::${limit}`;
+  const cacheKey = `${query.toLowerCase()}::${tag.toLowerCase()}::${page}::${limit}::${langMode}`;
   const hit = listCache.get(cacheKey);
   if (hit && hit.expires > Date.now()) {
     return hit.items;
   }
 
-  const params = new URLSearchParams();
-  params.set('limit', String(limit));
-  params.set('offset', String(offset));
-  params.append('includes[]', 'cover_art');
-  params.append('contentRating[]', 'safe');
-  params.append('contentRating[]', 'suggestive');
-  params.append('availableTranslatedLanguage[]', 'fr');
+  const buildParams = (onlyFr: boolean) => {
+    const params = new URLSearchParams();
+    params.set('limit', String(limit));
+    params.set('offset', String(offset));
+    params.append('includes[]', 'cover_art');
+    params.append('contentRating[]', 'safe');
+    params.append('contentRating[]', 'suggestive');
+    params.set('hasAvailableChapters', 'true');
+    if (onlyFr) {
+      params.append('availableTranslatedLanguage[]', 'fr');
+    }
+    if (query) {
+      params.set('title', query);
+      params.set('order[relevance]', 'desc');
+    } else {
+      params.set('order[followedCount]', 'desc');
+    }
+    return params;
+  };
 
+  let tagId: string | undefined;
   if (tag && tag !== 'Tous') {
     const tagMap = await getMangaDexTagMap();
-    const tagId = tagMap.get(tag.toLowerCase());
-    if (tagId) {
-      params.append('includedTags[]', tagId);
-    } else if (!query) {
-      params.set('title', tag);
+    tagId = tagMap.get(tag.toLowerCase());
+  }
+
+  const runSearch = async (onlyFr: boolean): Promise<MangaItem[]> => {
+    const params = buildParams(onlyFr);
+    if (tag && tag !== 'Tous') {
+      if (tagId) params.append('includedTags[]', tagId);
+      else if (!query) params.set('title', tag);
     }
-  }
-
-  if (query) {
-    params.set('title', query);
-    params.set('order[relevance]', 'desc');
-  } else {
-    params.set('order[followedCount]', 'desc');
-  }
-
-  try {
+    const start = Date.now();
     const res = await fetch(`${MANGADEX_API}/manga?${params.toString()}`, {
-      headers: {
-        'User-Agent': 'KORA-MangaConnector/2.0',
-        Accept: 'application/json',
-      },
+      headers: { 'User-Agent': 'KORA-MangaConnector/2.0', Accept: 'application/json' },
       signal: AbortSignal.timeout(6500),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      recordProviderOutcome('manga', 'svc-mangadex', { ok: false, latencyMs: Date.now() - start, error: `HTTP ${res.status}` });
+      return [];
+    }
+    recordProviderOutcome('manga', 'svc-mangadex', { ok: true, latencyMs: Date.now() - start });
     const json = (await res.json()) as { data?: MangaDexMangaRaw[] };
-    const items = (json.data ?? []).map(mapMangaDexItem);
+    return (json.data ?? []).map(mapMangaDexItem);
+  };
+
+  try {
+    let items = await runSearch(langMode !== 'all');
+    if (langMode === 'fr-priority' && query && items.length < Math.min(6, limit)) {
+      const extra = await runSearch(false);
+      const seen = new Set(items.map((i) => i.id));
+      for (const e of extra) {
+        if (!seen.has(e.id)) {
+          seen.add(e.id);
+          items.push(e);
+        }
+      }
+      items = items.slice(0, limit);
+    }
+
+    // Strictly rank French-available manga ahead of others
+    items.sort((a, b) => {
+      const aHasFr = a.availableLanguages.some((l) => l.toLowerCase().startsWith('fr')) ? 0 : 1;
+      const bHasFr = b.availableLanguages.some((l) => l.toLowerCase().startsWith('fr')) ? 0 : 1;
+      return aHasFr - bHasFr;
+    });
+
     listCache.set(cacheKey, { expires: Date.now() + 5 * 60 * 1000, items });
     return items;
-  } catch {
+  } catch (err) {
+    recordProviderOutcome('manga', 'svc-mangadex', {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Erreur MangaDex',
+    });
     return [];
   }
 }
 
-export async function fetchMangaChapters(mangaIdRaw: string): Promise<MangaChapter[]> {
-  const mangaId = safeText(mangaIdRaw, 80);
-  if (!/^[a-zA-Z0-9-]+$/.test(mangaId)) return [];
+interface MangaDexFeedRaw {
+  id: string;
+  attributes?: {
+    chapter?: string | null;
+    volume?: string | null;
+    title?: string | null;
+    translatedLanguage?: string;
+    pages?: number;
+    publishAt?: string;
+    externalUrl?: string | null;
+  };
+  relationships?: Array<{
+    type: string;
+    attributes?: { name?: string };
+  }>;
+}
 
+function mapRawChapter(mangaId: string, ch: MangaDexFeedRaw): MangaChapter {
+  const attrs = ch.attributes ?? {};
+  const group = ch.relationships?.find((r) => r.type === 'scanlation_group')?.attributes?.name;
+  return {
+    id: ch.id,
+    mangaId,
+    chapter: attrs.chapter || '—',
+    volume: attrs.volume || undefined,
+    title: attrs.title || `Chapitre ${attrs.chapter || ''}`.trim(),
+    language: attrs.translatedLanguage || 'fr',
+    pagesCount: attrs.pages ?? 0,
+    publishedAt: attrs.publishAt ? attrs.publishAt.slice(0, 10) : '',
+    scanlationGroup: group || undefined,
+  };
+}
+
+async function fetchMangaFeedByLanguage(mangaId: string, lang: 'fr' | 'en', limit: number): Promise<MangaChapter[]> {
   const params = new URLSearchParams();
-  params.set('limit', '120');
-  params.append('translatedLanguage[]', 'fr');
-  params.append('translatedLanguage[]', 'en');
+  params.set('limit', String(limit));
+  params.append('translatedLanguage[]', lang);
   params.append('includes[]', 'scanlation_group');
   params.set('order[chapter]', 'asc');
   params.append('contentRating[]', 'safe');
@@ -187,43 +261,69 @@ export async function fetchMangaChapters(mangaIdRaw: string): Promise<MangaChapt
       signal: AbortSignal.timeout(6500),
     });
     if (!res.ok) return [];
-    const json = (await res.json()) as {
-      data?: Array<{
-        id: string;
-        attributes?: {
-          chapter?: string | null;
-          volume?: string | null;
-          title?: string | null;
-          translatedLanguage?: string;
-          pages?: number;
-          publishAt?: string;
-          externalUrl?: string | null;
-        };
-        relationships?: Array<{
-          type: string;
-          attributes?: { name?: string };
-        }>;
-      }>;
-    };
-
+    const json = (await res.json()) as { data?: MangaDexFeedRaw[] };
     return (json.data ?? [])
       .filter((ch) => (ch.attributes?.pages ?? 0) > 0 && !ch.attributes?.externalUrl)
-      .map((ch) => {
-        const attrs = ch.attributes ?? {};
-        const group = ch.relationships?.find((r) => r.type === 'scanlation_group')?.attributes?.name;
-        return {
-          id: ch.id,
-          mangaId,
-          chapter: attrs.chapter || '—',
-          volume: attrs.volume || undefined,
-          title: attrs.title || `Chapitre ${attrs.chapter || ''}`.trim(),
-          language: attrs.translatedLanguage || 'fr',
-          pagesCount: attrs.pages ?? 0,
-          publishedAt: attrs.publishAt ? attrs.publishAt.slice(0, 10) : '',
-          scanlationGroup: group || undefined,
-        };
-      });
+      .map((ch) => mapRawChapter(mangaId, ch));
   } catch {
+    return [];
+  }
+}
+
+export async function fetchMangaChapters(
+  mangaIdRaw: string,
+  langMode: 'fr' | 'fr-priority' | 'all' = 'fr-priority'
+): Promise<MangaChapter[]> {
+  const mangaId = safeText(mangaIdRaw, 80);
+  if (!/^[a-zA-Z0-9-]+$/.test(mangaId)) return [];
+
+  const start = Date.now();
+  try {
+    const [frChapters, enChapters] = await Promise.all([
+      fetchMangaFeedByLanguage(mangaId, 'fr', 150),
+      langMode === 'fr' ? Promise.resolve([]) : fetchMangaFeedByLanguage(mangaId, 'en', 100),
+    ]);
+
+    recordProviderOutcome('manga', 'svc-mangadex', {
+      ok: frChapters.length > 0 || enChapters.length > 0,
+      latencyMs: Date.now() - start,
+    });
+
+    if (langMode === 'fr') {
+      return frChapters;
+    }
+
+    const seen = new Set<string>();
+    const combined: MangaChapter[] = [];
+    for (const ch of [...frChapters, ...enChapters]) {
+      if (!seen.has(ch.id)) {
+        seen.add(ch.id);
+        combined.push(ch);
+      }
+    }
+
+    // Prioritize VF (fr) strictly first; within VF/EN preserve chapter ascending order
+    combined.sort((a, b) => {
+      const aIsFr = a.language.toLowerCase().startsWith('fr') ? 0 : 1;
+      const bIsFr = b.language.toLowerCase().startsWith('fr') ? 0 : 1;
+      if (langMode === 'fr-priority' && aIsFr !== bIsFr) {
+        return aIsFr - bIsFr;
+      }
+      const aNum = Number.parseFloat(a.chapter);
+      const bNum = Number.parseFloat(b.chapter);
+      if (Number.isFinite(aNum) && Number.isFinite(bNum) && aNum !== bNum) {
+        return aNum - bNum;
+      }
+      return aIsFr - bIsFr;
+    });
+
+    return combined;
+  } catch (err) {
+    recordProviderOutcome('manga', 'svc-mangadex', {
+      ok: false,
+      latencyMs: Date.now() - start,
+      error: err instanceof Error ? err.message : 'Erreur chapitres MangaDex',
+    });
     return [];
   }
 }

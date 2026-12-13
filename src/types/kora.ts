@@ -16,7 +16,15 @@ export type AuthorizationStatus = 'authorized' | 'requires_authorization' | 'cus
 export interface MediaItem {
   id: string;
   externalId: string;
-  sourceService: 'tmdb' | 'anilist' | 'kitsu' | 'jikan' | 'tvmaze' | 'open_cinema' | 'custom_authorized';
+  sourceService:
+    | 'tmdb'
+    | 'anilist'
+    | 'kitsu'
+    | 'jikan'
+    | 'tvmaze'
+    | 'cinemeta'
+    | 'open_cinema'
+    | 'custom_authorized';
   category: MediaCategory;
   title: string;
   originalTitle?: string;
@@ -446,4 +454,35 @@ export interface MediaSuggestionRequest {
   resolvedAt: string | null;
 }
 
+export interface FailoverProviderState {
+  id: string;
+  name: string;
+  priority: number;
+  status: 'online' | 'degraded' | 'cooldown';
+  consecutiveFailures: number;
+  latencyMs: number | null;
+  lastCheckedAt: string | null;
+  cooldownUntil: string | null;
+  lastError: string | null;
+}
 
+export interface FailoverDomainChain {
+  domain: 'movies' | 'series' | 'anime' | 'manga' | 'football';
+  label: string;
+  activeProviderId: string;
+  activeProviderName: string;
+  providers: FailoverProviderState[];
+}
+
+export interface FailoverStatusSnapshot {
+  updatedAt: string;
+  autoFailoverEnabled: boolean;
+  domains: FailoverDomainChain[];
+  lastSwitch: {
+    domain: 'movies' | 'series' | 'anime' | 'manga' | 'football';
+    fromProvider: string;
+    toProvider: string;
+    reason: string;
+    at: string;
+  } | null;
+}

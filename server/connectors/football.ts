@@ -518,7 +518,7 @@ async function resolveSportsNowMatchData(
         authorized: true,
       },
     ],
-    thumb: primaryThumb || '/src/assets/images/kora_football_matchday_1796315062559.jpg',
+    thumb: primaryThumb || '/src/assets/images/football_floodlights_card_1797153773837.jpg',
     streamUrl: primaryStreamUrl,
     streamTitle: primaryStreamTitle,
   };
@@ -728,7 +728,7 @@ export async function fetchFootballHub(): Promise<{
             time: timeStr,
             venue: comp?.venue?.fullName || 'Stade officiel',
             broadcasters: league.broadcasters,
-            thumb: '/src/assets/images/kora_football_matchday_1796315062559.jpg',
+            thumb: '/src/assets/images/football_floodlights_card_1797153773837.jpg',
           });
         }
       } catch {
@@ -755,7 +755,7 @@ export async function fetchFootballHub(): Promise<{
             summary: art.description || 'Actualité football officielle.',
             league: slug === 'fra.1' ? 'Ligue 1' : 'Premier League',
             publishedAt: (art.published ?? new Date().toISOString()).slice(0, 10),
-            image: art.images?.[0]?.url || '/src/assets/images/kora_football_matchday_1796315062559.jpg',
+            image: art.images?.[0]?.url || '/src/assets/images/football_floodlights_card_1797153773837.jpg',
             officialUrl: art.links?.web?.href,
           });
         }

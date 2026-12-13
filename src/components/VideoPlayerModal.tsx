@@ -110,7 +110,6 @@ export function VideoPlayerModal({
     [isAuthenticated, activeSource, media, onProgressSaved]
   );
 
-  // Initialize video / HLS.js when activeSource changes
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !activeSource) return;
@@ -168,7 +167,6 @@ export function VideoPlayerModal({
     };
   }, [activeSource, initialPositionSeconds]);
 
-  // Apply subtitle selection to native textTracks
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -179,7 +177,6 @@ export function VideoPlayerModal({
     }
   }, [activeSubtitleLang, activeSource]);
 
-  // Save progress periodically while playing
   useEffect(() => {
     const interval = setInterval(() => {
       const video = videoRef.current;
@@ -190,7 +187,6 @@ export function VideoPlayerModal({
     return () => clearInterval(interval);
   }, [persistProgress]);
 
-  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -282,14 +278,14 @@ export function VideoPlayerModal({
     >
       <div
         ref={containerRef}
-        className="relative flex h-full max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0D0E12]"
+        className="relative flex h-full max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#09090B]"
       >
-        {/* Top bar inside player */}
-        <div className="flex items-center justify-between gap-4 border-b border-white/10 bg-[#16181F] px-4 py-3 sm:px-6">
+        {/* Top bar */}
+        <div className="flex items-center justify-between gap-4 border-b border-white/10 bg-[#131214] px-4 py-3 sm:px-6">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold text-zinc-100 sm:text-lg">{media.title}</h2>
+            <h2 className="truncate font-display text-base font-bold text-[#F4EFE6] sm:text-lg">{media.title}</h2>
             <p className="flex items-center gap-2 text-xs text-zinc-400">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#14E3A2]" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#FF6F52]" aria-hidden="true" />
               <span className="truncate">
                 {activeSource
                   ? `${activeSource.providerName} · ${activeSource.licenseLabel}`
@@ -302,7 +298,7 @@ export function VideoPlayerModal({
               <button
                 type="button"
                 onClick={handleAuthorizedDownload}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-amber-400/50 hover:text-amber-300 whitespace-nowrap"
+                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-2 text-xs font-medium text-[#F4EFE6] transition-colors hover:border-[#FF5533] hover:text-[#FF6F52] whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Télécharger</span>
@@ -312,7 +308,7 @@ export function VideoPlayerModal({
               type="button"
               onClick={handleClose}
               aria-label="Fermer le lecteur"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200 transition-colors hover:bg-white/10"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#1C1A1E] text-zinc-200 transition-colors hover:text-[#F4EFE6]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -323,7 +319,9 @@ export function VideoPlayerModal({
         <div className="relative flex flex-1 items-center justify-center bg-black">
           {!activeSource ? (
             <div className="max-w-md px-6 text-center">
-              <p className="text-base font-semibold text-zinc-100">Aucune source vidéo autorisée configurée</p>
+              <p className="font-display text-base font-semibold text-[#F4EFE6]">
+                Aucune source vidéo autorisée configurée
+              </p>
               <p className="mt-2 text-sm text-zinc-400">
                 KORA diffuse uniquement des flux HLS/MP4 autorisés, œuvres sous licence ou sources configurées par l’administrateur.
               </p>
@@ -373,14 +371,14 @@ export function VideoPlayerModal({
           )}
 
           {statusNotice && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 rounded-lg border border-amber-500/40 bg-[#121217]/95 px-4 py-2 text-xs text-amber-200 shadow-lg">
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 rounded-lg border border-[#FF5533]/40 bg-[#131214]/95 px-4 py-2 text-xs text-[#F4EFE6] shadow-lg">
               {statusNotice}
             </div>
           )}
         </div>
 
         {/* Custom Controls Bar */}
-        <div className="border-t border-white/10 bg-[#16181F] px-4 py-3 sm:px-6">
+        <div className="border-t border-white/10 bg-[#131214] px-4 py-3 sm:px-6">
           {activeSource && (
             <div className="mb-3 flex items-center gap-3">
               <span className="text-xs text-zinc-400 font-mono-nums">{formatTime(currentTime)}</span>
@@ -395,7 +393,7 @@ export function VideoPlayerModal({
                   setCurrentTime(next);
                   if (videoRef.current) videoRef.current.currentTime = next;
                 }}
-                className="h-1.5 flex-1 cursor-pointer accent-[#14E3A2]"
+                className="h-1.5 flex-1 cursor-pointer accent-[#FF5533]"
               />
               <span className="text-xs text-zinc-400 font-mono-nums">{formatTime(duration)}</span>
             </div>
@@ -415,7 +413,7 @@ export function VideoPlayerModal({
                       else v.pause();
                     }}
                     aria-label={isPlaying ? 'Pause' : 'Lecture'}
-                    className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#14E3A2] text-[#090A0D] transition-transform active:scale-95"
+                    className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FF5533] text-[#09090B] transition-transform hover:bg-[#FF6B4D] active:scale-95"
                   >
                     {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
                   </button>
@@ -425,7 +423,7 @@ export function VideoPlayerModal({
                       if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
                     }}
                     aria-label="Reculer de 10 secondes"
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-200 hover:text-[#F4EFE6]"
                   >
                     <RotateCcw className="h-4 w-4" />
                   </button>
@@ -437,7 +435,7 @@ export function VideoPlayerModal({
                       }
                     }}
                     aria-label="Avancer de 10 secondes"
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-200 hover:text-[#F4EFE6]"
                   >
                     <RotateCw className="h-4 w-4" />
                   </button>
@@ -451,7 +449,7 @@ export function VideoPlayerModal({
                         setIsMuted(videoRef.current.muted);
                       }}
                       aria-label={isMuted ? 'Activer le son' : 'Couper le son'}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-200 hover:text-[#F4EFE6]"
                     >
                       {isMuted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                     </button>
@@ -471,26 +469,26 @@ export function VideoPlayerModal({
                           videoRef.current.muted = val === 0;
                         }
                       }}
-                      className="hidden w-20 cursor-pointer accent-amber-500 sm:block"
+                      className="hidden w-20 cursor-pointer accent-[#FF5533] sm:block"
                     />
                   </div>
                 </>
               )}
             </div>
 
-            {/* Right selectors: Source, Quality, Subtitles, Speed, PiP, Fullscreen */}
+            {/* Right selectors */}
             <div className="relative flex flex-wrap items-center gap-2">
               {sources.length > 1 && (
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setShowSettingsMenu(showSettingsMenu === 'source' ? null : 'source')}
-                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-amber-400/50 whitespace-nowrap"
+                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-[#FF5533] whitespace-nowrap"
                   >
                     <span>Source : {activeSource?.quality}</span>
                   </button>
                   {showSettingsMenu === 'source' && (
-                    <div className="absolute right-0 bottom-12 z-20 w-64 rounded-xl border border-white/15 bg-[#18181F] p-1.5 shadow-xl">
+                    <div className="absolute right-0 bottom-12 z-20 w-64 rounded-xl border border-white/15 bg-[#1C1A1E] p-1.5 shadow-xl">
                       {sources.map((src) => (
                         <button
                           key={src.id}
@@ -501,7 +499,7 @@ export function VideoPlayerModal({
                           }}
                           className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
                             src.id === activeSource?.id
-                              ? 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-[#FF5533]/20 text-[#FF6F52]'
                               : 'text-zinc-200 hover:bg-white/5'
                           }`}
                         >
@@ -519,7 +517,7 @@ export function VideoPlayerModal({
                   <button
                     type="button"
                     onClick={() => setShowSettingsMenu(showSettingsMenu === 'quality' ? null : 'quality')}
-                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-amber-400/50 whitespace-nowrap"
+                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-[#FF5533] whitespace-nowrap"
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" />
                     <span>
@@ -529,7 +527,7 @@ export function VideoPlayerModal({
                     </span>
                   </button>
                   {showSettingsMenu === 'quality' && (
-                    <div className="absolute right-0 bottom-12 z-20 w-44 rounded-xl border border-white/15 bg-[#18181F] p-1.5 shadow-xl">
+                    <div className="absolute right-0 bottom-12 z-20 w-44 rounded-xl border border-white/15 bg-[#1C1A1E] p-1.5 shadow-xl">
                       <button
                         type="button"
                         onClick={() => {
@@ -538,7 +536,7 @@ export function VideoPlayerModal({
                           setShowSettingsMenu(null);
                         }}
                         className={`block w-full rounded-lg px-3 py-2 text-left text-xs ${
-                          activeHlsLevel === -1 ? 'bg-amber-500/20 text-amber-300' : 'text-zinc-200 hover:bg-white/5'
+                          activeHlsLevel === -1 ? 'bg-[#FF5533]/20 text-[#FF6F52]' : 'text-zinc-200 hover:bg-white/5'
                         }`}
                       >
                         Auto (Adaptatif)
@@ -554,7 +552,7 @@ export function VideoPlayerModal({
                           }}
                           className={`block w-full rounded-lg px-3 py-2 text-left text-xs font-mono-nums ${
                             activeHlsLevel === lvl.index
-                              ? 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-[#FF5533]/20 text-[#FF6F52]'
                               : 'text-zinc-200 hover:bg-white/5'
                           }`}
                         >
@@ -572,13 +570,13 @@ export function VideoPlayerModal({
                     <button
                       type="button"
                       onClick={() => setShowSettingsMenu(showSettingsMenu === 'subtitles' ? null : 'subtitles')}
-                      className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-amber-400/50 whitespace-nowrap"
+                      className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-[#FF5533] whitespace-nowrap"
                     >
                       <Captions className="h-3.5 w-3.5" />
                       <span>Sous-titres : {activeSubtitleLang === 'off' ? 'Désactivés' : activeSubtitleLang.toUpperCase()}</span>
                     </button>
                     {showSettingsMenu === 'subtitles' && (
-                      <div className="absolute right-0 bottom-12 z-20 w-56 rounded-xl border border-white/15 bg-[#18181F] p-1.5 shadow-xl">
+                      <div className="absolute right-0 bottom-12 z-20 w-56 rounded-xl border border-white/15 bg-[#1C1A1E] p-1.5 shadow-xl">
                         <button
                           type="button"
                           onClick={() => {
@@ -587,7 +585,7 @@ export function VideoPlayerModal({
                           }}
                           className={`block w-full rounded-lg px-3 py-2 text-left text-xs ${
                             activeSubtitleLang === 'off'
-                              ? 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-[#FF5533]/20 text-[#FF6F52]'
                               : 'text-zinc-200 hover:bg-white/5'
                           }`}
                         >
@@ -603,7 +601,7 @@ export function VideoPlayerModal({
                             }}
                             className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
                               activeSubtitleLang === sub.lang
-                                ? 'bg-amber-500/20 text-amber-300'
+                                ? 'bg-[#FF5533]/20 text-[#FF6F52]'
                                 : 'text-zinc-200 hover:bg-white/5'
                             }`}
                           >
@@ -623,7 +621,7 @@ export function VideoPlayerModal({
                       setPlaybackRate(next);
                       if (videoRef.current) videoRef.current.playbackRate = next;
                     }}
-                    className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-xs font-medium text-zinc-200 hover:border-amber-400/50 font-mono-nums"
+                    className="rounded-lg border border-white/15 bg-[#1C1A1E] px-2.5 py-2 text-xs font-medium text-zinc-200 hover:border-[#FF5533] font-mono-nums"
                   >
                     {playbackRate}x
                   </button>
@@ -632,7 +630,7 @@ export function VideoPlayerModal({
                     type="button"
                     onClick={togglePip}
                     aria-label="Image dans l’image"
-                    className="hidden h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10 sm:flex"
+                    className="hidden h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#1C1A1E] text-zinc-200 hover:text-[#F4EFE6] sm:flex"
                   >
                     <PictureInPicture2 className="h-4 w-4" />
                   </button>
@@ -643,7 +641,7 @@ export function VideoPlayerModal({
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#1C1A1E] text-zinc-200 hover:text-[#F4EFE6]"
               >
                 {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
               </button>

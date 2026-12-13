@@ -111,7 +111,6 @@ export function BrowserDetectorView({
     readStorage(HISTORY_KEY)
   );
 
-  // Inline KORA Player (Module E)
   const [activeResource, setActiveResource] = useState<DetectedMediaResource | null>(null);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -288,8 +287,8 @@ export function BrowserDetectorView({
       const mediaMeta = {
         id: resItem.id,
         title: resItem.title,
-        poster: '/src/assets/images/kora_open_film_1796315063455.jpg',
-        backdrop: '/src/assets/images/kora_hero_cinema_1796315062933.jpg',
+        poster: '/src/assets/images/open_cinema_poster_1797153770397.jpg',
+        backdrop: '/src/assets/images/cinema_atelier_hero_1797153769912.jpg',
         category: 'movies' as const,
       };
       const safeFile = `${resItem.title.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 60)}.${resItem.format}`;
@@ -369,13 +368,15 @@ export function BrowserDetectorView({
       {/* Header & Section Tabs */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <h1 className="text-xl font-bold text-white sm:text-2xl">Navigateur & Détecteur KORA</h1>
+          <h1 className="font-display text-xl font-bold text-[#F4EFE6] sm:text-2xl">
+            Navigateur &amp; Détecteur KORA
+          </h1>
           <p className="mt-1 text-xs text-zinc-400">
             Inspection réelle des flux MP4, WebM, MP3, HLS (M3U8), DASH (MPD) et sous-titres VTT/SRT sur les sources ouvertes.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-white/10 bg-[#16181F] p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-white/10 bg-[#131214] p-1">
           {[
             { id: 'detector', label: 'Détecteur média' },
             { id: 'directory', label: 'Portails web' },
@@ -386,7 +387,7 @@ export function BrowserDetectorView({
               type="button"
               onClick={() => setSubTab(t.id as typeof subTab)}
               className={`min-h-[38px] rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                subTab === t.id ? 'bg-[#14E3A2] text-[#090A0D]' : 'text-zinc-300 hover:text-white'
+                subTab === t.id ? 'bg-[#FF5533] text-[#09090B]' : 'text-zinc-300 hover:text-[#F4EFE6]'
               }`}
             >
               {t.label}
@@ -401,7 +402,7 @@ export function BrowserDetectorView({
           e.preventDefault();
           void runDetection(urlInput);
         }}
-        className="flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-[#16181F] p-4 sm:flex-row sm:items-center"
+        className="flex flex-col gap-2.5 rounded-2xl border border-white/10 bg-[#131214] p-4 sm:flex-row sm:items-center"
       >
         <div className="relative flex-1">
           <Globe className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
@@ -411,7 +412,7 @@ export function BrowserDetectorView({
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
             placeholder="https://archive.org/details/... ou lien MP4, M3U8, SportsNow"
-            className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#0D0E12] pr-4 pl-10 text-xs text-white placeholder-zinc-500 focus:border-[#14E3A2] focus:outline-none sm:text-sm"
+            className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#09090B] pr-4 pl-10 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none sm:text-sm"
           />
         </div>
 
@@ -422,8 +423,8 @@ export function BrowserDetectorView({
             aria-label={isBookmarked ? 'Retirer des signets' : 'Ajouter aux signets'}
             className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
               isBookmarked
-                ? 'border-[#14E3A2]/50 bg-[#14E3A2]/15 text-[#14E3A2]'
-                : 'border-white/15 bg-[#0D0E12] text-zinc-200 hover:border-white/30'
+                ? 'border-[#FF5533]/50 bg-[#FF5533]/15 text-[#FF6F52]'
+                : 'border-white/15 bg-[#09090B] text-zinc-200 hover:border-white/30'
             }`}
           >
             <Bookmark className="h-4 w-4" />
@@ -433,7 +434,7 @@ export function BrowserDetectorView({
           <button
             type="submit"
             disabled={detecting}
-            className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[#14E3A2] px-5 text-xs font-bold text-[#090A0D] disabled:opacity-50 whitespace-nowrap"
+            className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[#FF5533] px-5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-50 whitespace-nowrap"
           >
             <RefreshCw className={`h-4 w-4 ${detecting ? 'animate-spin' : ''}`} />
             <span>{detecting ? 'Analyse...' : 'Analyser'}</span>
@@ -448,7 +449,7 @@ export function BrowserDetectorView({
             key={ex.url}
             type="button"
             onClick={() => void runDetection(ex.url)}
-            className="min-h-[38px] shrink-0 rounded-lg border border-white/10 bg-[#16181F] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#14E3A2]/60 hover:text-white whitespace-nowrap"
+            className="min-h-[38px] shrink-0 rounded-lg border border-white/10 bg-[#131214] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#FF5533]/60 hover:text-[#F4EFE6] whitespace-nowrap"
           >
             {ex.label}
           </button>
@@ -459,7 +460,7 @@ export function BrowserDetectorView({
         <div
           className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium ${
             actionNotice.type === 'ok'
-              ? 'border-[#14E3A2]/40 bg-[#14E3A2]/10 text-[#A5F6DA]'
+              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
               : 'border-red-500/40 bg-red-500/10 text-red-300'
           }`}
         >
@@ -468,7 +469,7 @@ export function BrowserDetectorView({
             <button
               type="button"
               onClick={onOpenDownloadsHub}
-              className="rounded-lg bg-[#14E3A2] px-3 py-1.5 text-xs font-bold text-[#090A0D] whitespace-nowrap"
+              className="rounded-lg bg-[#FF5533] px-3 py-1.5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] whitespace-nowrap"
             >
               Ouvrir Téléchargements
             </button>
@@ -476,12 +477,12 @@ export function BrowserDetectorView({
         </div>
       )}
 
-      {/* Inline KORA Player Preview (Module E) */}
+      {/* Inline KORA Player Preview */}
       {activeResource && (
-        <div className="overflow-hidden rounded-2xl border border-[#14E3A2]/50 bg-black">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#1C1E26] px-4 py-2.5">
+        <div className="overflow-hidden rounded-2xl border border-[#FF5533]/50 bg-black">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#131214] px-4 py-2.5">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-white">{activeResource.title}</p>
+              <p className="truncate font-display text-xs font-bold text-[#F4EFE6]">{activeResource.title}</p>
               <p className="truncate text-[11px] text-zinc-400 font-mono-nums">
                 {activeResource.format.toUpperCase()} · {activeResource.quality} · {formatSizeMb(activeResource.sizeBytes)}
               </p>
@@ -492,7 +493,7 @@ export function BrowserDetectorView({
                 aria-label="Vitesse de lecture"
                 value={playbackSpeed}
                 onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
-                className="min-h-[34px] rounded-lg border border-white/15 bg-[#0D0E12] px-2 text-xs text-white focus:border-[#14E3A2] focus:outline-none"
+                className="min-h-[34px] rounded-lg border border-white/15 bg-[#09090B] px-2 text-xs text-[#F4EFE6] focus:border-[#FF5533] focus:outline-none"
               >
                 {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
                   <option key={sp} value={sp}>
@@ -505,7 +506,7 @@ export function BrowserDetectorView({
                 type="button"
                 onClick={() => setActiveResource(null)}
                 aria-label="Fermer l’aperçu vidéo"
-                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white"
+                className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-[#F4EFE6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -513,12 +514,12 @@ export function BrowserDetectorView({
           </div>
 
           {playerError ? (
-            <div className="flex aspect-video items-center justify-center bg-[#0D0E12] p-6 text-center text-xs text-red-400">
+            <div className="flex aspect-video items-center justify-center bg-[#09090B] p-6 text-center text-xs text-red-400">
               {playerError}
             </div>
           ) : activeResource.format === 'mp3' ? (
-            <div className="flex flex-col items-center justify-center gap-3 bg-[#0D0E12] p-8">
-              <Music className="h-8 w-8 text-[#14E3A2]" />
+            <div className="flex flex-col items-center justify-center gap-3 bg-[#09090B] p-8">
+              <Music className="h-8 w-8 text-[#FF6F52]" />
               <audio
                 ref={videoRef as unknown as React.RefObject<HTMLAudioElement>}
                 controls
@@ -551,26 +552,26 @@ export function BrowserDetectorView({
           {/* Detected Resources Panel */}
           <div className="space-y-4 lg:col-span-8">
             {!report ? (
-              <div className="rounded-2xl border border-white/10 bg-[#16181F] p-8 text-center">
-                <Compass className="mx-auto h-8 w-8 text-[#14E3A2]" aria-hidden="true" />
-                <h2 className="mt-3 text-base font-bold text-white">Prêt pour l’analyse média</h2>
+              <div className="rounded-2xl border border-white/10 bg-[#131214] p-8 text-center">
+                <Compass className="mx-auto h-8 w-8 text-[#FF6F52]" aria-hidden="true" />
+                <h2 className="mt-3 font-display text-base font-bold text-[#F4EFE6]">Prêt pour l’analyse média</h2>
                 <p className="mx-auto mt-1 max-w-md text-xs text-zinc-400">
                   Collez une adresse Internet Archive, SportsNow, un lien MP4/M3U8/MPD ou choisissez un raccourci ci-dessus pour détecter les flux compatibles.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#16181F] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#131214] p-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       {report.compatible ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#14E3A2]" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                       ) : report.policyStatus === 'drm_restricted' ? (
-                        <Lock className="h-4 w-4 shrink-0 text-amber-400" />
+                        <Lock className="h-4 w-4 shrink-0 text-[#F5A623]" />
                       ) : (
                         <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
                       )}
-                      <h2 className="truncate text-sm font-bold text-white">{report.resolvedTitle}</h2>
+                      <h2 className="truncate font-display text-sm font-bold text-[#F4EFE6]">{report.resolvedTitle}</h2>
                     </div>
                     <p className="mt-1 truncate text-xs text-zinc-400 font-mono-nums">
                       Extracteur : {report.extractorId} · {report.resources.length} ressource(s) détectée(s)
@@ -578,7 +579,7 @@ export function BrowserDetectorView({
                   </div>
 
                   {report.resources.length > 0 && (
-                    <div className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-lg border border-white/10 bg-[#0D0E12] p-1">
+                    <div className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-lg border border-white/10 bg-[#09090B] p-1">
                       {[
                         { id: 'all', label: 'Tous' },
                         { id: 'video', label: 'Vidéo' },
@@ -592,7 +593,7 @@ export function BrowserDetectorView({
                           type="button"
                           onClick={() => setFormatFilter(tab.id as typeof formatFilter)}
                           className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 ${
-                            formatFilter === tab.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                            formatFilter === tab.id ? 'bg-[#1C1A1E] text-[#F4EFE6]' : 'text-zinc-400 hover:text-zinc-200'
                           }`}
                         >
                           {tab.label}
@@ -606,7 +607,7 @@ export function BrowserDetectorView({
                   <div
                     className={`rounded-xl border p-4 text-xs leading-relaxed ${
                       report.policyStatus === 'drm_restricted'
-                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                        ? 'border-[#F5A623]/40 bg-[#F5A623]/10 text-[#F4EFE6]'
                         : 'border-red-500/40 bg-red-500/10 text-red-200'
                     }`}
                   >
@@ -622,16 +623,18 @@ export function BrowserDetectorView({
                       return (
                         <div
                           key={item.id}
-                          className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#16181F] p-4 sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#131214] p-4 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="flex min-w-0 flex-1 items-start gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#0D0E12] text-[#14E3A2]">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#09090B] text-[#FF6F52]">
                               <Icon className="h-4 w-4" />
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h3 className="truncate text-xs font-semibold text-white sm:text-sm">{item.title}</h3>
+                              <h3 className="truncate font-display text-xs font-semibold text-[#F4EFE6] sm:text-sm">
+                                {item.title}
+                              </h3>
                               <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-zinc-400 font-mono-nums">
-                                <span className="font-semibold text-[#14E3A2]">{item.format.toUpperCase()}</span>
+                                <span className="font-semibold text-[#FF6F52]">{item.format.toUpperCase()}</span>
                                 <span aria-hidden="true">·</span>
                                 <span>{item.quality}</span>
                                 <span aria-hidden="true">·</span>
@@ -648,9 +651,9 @@ export function BrowserDetectorView({
                               <button
                                 type="button"
                                 onClick={() => setActiveResource(item)}
-                                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#0D0E12] px-3 text-xs font-semibold text-white hover:border-[#14E3A2] whitespace-nowrap"
+                                className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#09090B] px-3 text-xs font-semibold text-[#F4EFE6] hover:border-[#FF5533] whitespace-nowrap"
                               >
-                                <Play className="h-3.5 w-3.5 fill-current text-[#14E3A2]" />
+                                <Play className="h-3.5 w-3.5 fill-current text-[#FF6F52]" />
                                 <span>Lire</span>
                               </button>
                             )}
@@ -661,7 +664,7 @@ export function BrowserDetectorView({
                                   type="button"
                                   disabled={isDownloading}
                                   onClick={() => void handleDownloadResource(item)}
-                                  className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#14E3A2] px-3.5 text-xs font-bold text-[#090A0D] disabled:opacity-50 whitespace-nowrap"
+                                  className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#FF5533] px-3.5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-50 whitespace-nowrap"
                                 >
                                   <Download className="h-3.5 w-3.5" />
                                   <span>{isDownloading ? 'Sauvegarde...' : 'Hors ligne'}</span>
@@ -671,14 +674,14 @@ export function BrowserDetectorView({
                                   <a
                                     href={`${item.downloadTicketUrl}&download=1`}
                                     download
-                                    className="flex min-h-[38px] items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-200 hover:border-[#14E3A2] whitespace-nowrap"
+                                    className="flex min-h-[38px] items-center gap-1 rounded-lg border border-white/15 bg-[#1C1A1E] px-3 text-xs font-medium text-zinc-200 hover:border-[#FF5533] whitespace-nowrap"
                                   >
                                     <span>Fichier</span>
                                   </a>
                                 )}
                               </>
                             ) : (
-                              <span className="text-[11px] font-medium text-amber-300">
+                              <span className="text-[11px] font-medium text-[#F5A623]">
                                 {item.drmProtected ? 'Protégé DRM' : 'Inspection seule'}
                               </span>
                             )}
@@ -694,11 +697,13 @@ export function BrowserDetectorView({
 
           {/* Bookmarks & History Sidebar */}
           <aside className="space-y-4 lg:col-span-4">
-            <div className="rounded-2xl border border-white/10 bg-[#16181F] p-4">
+            <div className="rounded-2xl border border-white/10 bg-[#131214] p-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Bookmark className="h-4 w-4 text-[#14E3A2]" />
-                  <h2 className="text-sm font-bold text-white">Signets {user ? '· KORA Cloud' : ''}</h2>
+                  <Bookmark className="h-4 w-4 text-[#FF6F52]" />
+                  <h2 className="font-display text-sm font-bold text-[#F4EFE6]">
+                    Signets {user ? '· KORA Cloud' : ''}
+                  </h2>
                 </div>
                 <span className="font-mono-nums text-xs text-zinc-400">{bookmarks.length}</span>
               </div>
@@ -712,9 +717,9 @@ export function BrowserDetectorView({
                       <button
                         type="button"
                         onClick={() => void runDetection(bm.url)}
-                        className="min-w-0 flex-1 text-left hover:text-[#14E3A2]"
+                        className="min-w-0 flex-1 text-left hover:text-[#FF6F52]"
                       >
-                        <p className="truncate text-xs font-semibold text-zinc-100">{bm.title}</p>
+                        <p className="truncate text-xs font-semibold text-[#F4EFE6]">{bm.title}</p>
                         <p className="truncate text-[11px] text-zinc-500">{bm.url}</p>
                       </button>
                       <button
@@ -738,11 +743,11 @@ export function BrowserDetectorView({
               )}
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#16181F] p-4">
+            <div className="rounded-2xl border border-white/10 bg-[#131214] p-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <History className="h-4 w-4 text-[#14E3A2]" />
-                  <h2 className="text-sm font-bold text-white">Historique récent</h2>
+                  <History className="h-4 w-4 text-[#FF6F52]" />
+                  <h2 className="font-display text-sm font-bold text-[#F4EFE6]">Historique récent</h2>
                 </div>
                 {navHistory.length > 0 && (
                   <button
@@ -751,7 +756,7 @@ export function BrowserDetectorView({
                       setNavHistory([]);
                       writeStorage(HISTORY_KEY, []);
                     }}
-                    className="text-[11px] text-zinc-400 hover:text-white"
+                    className="text-[11px] text-zinc-400 hover:text-[#F4EFE6]"
                   >
                     Effacer
                   </button>
@@ -767,7 +772,7 @@ export function BrowserDetectorView({
                       key={item.url}
                       type="button"
                       onClick={() => void runDetection(item.url)}
-                      className="block w-full py-2 text-left hover:text-[#14E3A2]"
+                      className="block w-full py-2 text-left hover:text-[#FF6F52]"
                     >
                       <p className="truncate text-xs font-medium text-zinc-200">{item.title}</p>
                       <p className="truncate text-[11px] text-zinc-500">{item.url}</p>
@@ -781,7 +786,7 @@ export function BrowserDetectorView({
       )}
 
       {subTab !== 'detector' && !manifest && (
-        <div className="rounded-2xl border border-white/10 bg-[#16181F] p-8 text-center">
+        <div className="rounded-2xl border border-white/10 bg-[#131214] p-8 text-center">
           {manifestLoading ? (
             <p className="text-xs text-zinc-400">Chargement du catalogue et des extracteurs KORA…</p>
           ) : (
@@ -790,7 +795,7 @@ export function BrowserDetectorView({
               <button
                 type="button"
                 onClick={loadManifest}
-                className="min-h-[38px] rounded-lg bg-[#14E3A2] px-4 text-xs font-bold text-[#090A0D]"
+                className="min-h-[38px] rounded-lg bg-[#FF5533] px-4 text-xs font-bold text-[#09090B]"
               >
                 Réessayer
               </button>
@@ -809,8 +814,8 @@ export function BrowserDetectorView({
                 onClick={() => setSiteCategoryFilter(cat)}
                 className={`min-h-[38px] shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   siteCategoryFilter === cat
-                    ? 'bg-[#14E3A2] text-[#090A0D]'
-                    : 'border border-white/10 bg-[#16181F] text-zinc-300 hover:text-white'
+                    ? 'bg-[#FF5533] text-[#09090B]'
+                    : 'border border-white/10 bg-[#131214] text-zinc-300 hover:text-[#F4EFE6]'
                 }`}
               >
                 {cat}
@@ -822,17 +827,17 @@ export function BrowserDetectorView({
             {filteredSites.map((site) => (
               <div
                 key={site.id}
-                className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#16181F] p-4"
+                className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#131214] p-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-white">{site.name}</h3>
+                    <h3 className="font-display text-sm font-bold text-[#F4EFE6]">{site.name}</h3>
                     <span
                       className={`text-[11px] font-semibold ${
                         site.compatibility === 'open_supported'
-                          ? 'text-[#14E3A2]'
+                          ? 'text-emerald-400'
                           : site.compatibility === 'drm_protected'
-                            ? 'text-amber-300'
+                            ? 'text-[#F5A623]'
                             : 'text-zinc-400'
                       }`}
                     >
@@ -851,9 +856,9 @@ export function BrowserDetectorView({
                   <button
                     type="button"
                     onClick={() => void runDetection(site.url)}
-                    className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#252833] px-3 text-xs font-semibold text-white hover:bg-[#2F3443]"
+                    className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#1C1A1E] px-3 text-xs font-semibold text-[#F4EFE6] hover:bg-[#262329]"
                   >
-                    <Compass className="h-3.5 w-3.5 text-[#14E3A2]" />
+                    <Compass className="h-3.5 w-3.5 text-[#FF6F52]" />
                     <span>Ouvrir dans KORA</span>
                   </button>
                   <a
@@ -861,7 +866,7 @@ export function BrowserDetectorView({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Ouvrir ${site.name}`}
-                    className="flex min-h-[38px] items-center justify-center rounded-lg border border-white/10 bg-[#0D0E12] px-3 text-xs text-zinc-300 hover:border-[#14E3A2] hover:text-white"
+                    className="flex min-h-[38px] items-center justify-center rounded-lg border border-white/10 bg-[#09090B] px-3 text-xs text-zinc-300 hover:border-[#FF5533] hover:text-[#F4EFE6]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
@@ -874,10 +879,9 @@ export function BrowserDetectorView({
 
       {subTab === 'extractors' && manifest && (
         <div className="space-y-6">
-          {/* Active KORA Extractors Table */}
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#16181F]">
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#131214]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-5 py-4">
-              <h2 className="text-sm font-bold text-white">Extracteurs & Connecteurs Actifs KORA</h2>
+              <h2 className="font-display text-sm font-bold text-[#F4EFE6]">Extracteurs &amp; Connecteurs Actifs KORA</h2>
               <span className="font-mono-nums text-xs text-zinc-400">
                 Moteurs : {manifest.downloadEngines.join(' · ')}
               </span>
@@ -898,11 +902,11 @@ export function BrowserDetectorView({
                   {manifest.extractors.map((ext) => (
                     <tr key={ext.id} className="hover:bg-white/[0.02]">
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-white">{ext.name}</p>
+                        <p className="font-semibold text-[#F4EFE6]">{ext.name}</p>
                         <p className="mt-0.5 text-[11px] text-zinc-400">{ext.notes}</p>
                       </td>
                       <td className="px-4 py-3 font-mono-nums text-zinc-300">{ext.domains.join(', ')}</td>
-                      <td className="px-4 py-3 font-mono-nums text-[#14E3A2]">{ext.formats.join(', ').toUpperCase()}</td>
+                      <td className="px-4 py-3 font-mono-nums text-[#FF6F52]">{ext.formats.join(', ').toUpperCase()}</td>
                       <td className="px-4 py-3 text-zinc-300">{ext.authorizationRequired}</td>
                       <td className="px-4 py-3 font-mono-nums text-zinc-400 whitespace-nowrap">{ext.lastVerifiedAt}</td>
                     </tr>

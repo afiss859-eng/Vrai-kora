@@ -145,12 +145,15 @@ function buildItemFromMediaCccEvent(ev: MediaCccEvent): MediaItem | null {
   const poster =
     ev.poster_url ||
     ev.thumb_url ||
-    '/src/assets/images/kora_open_film_1796315063455.jpg';
+    '/src/assets/images/open_cinema_poster_1797153770397.jpg';
   const yearMatch = (ev.release_date || ev.date || '').match(/\d{4}/);
   const durationMin = ev.duration || ev.length ? Math.max(1, Math.round((ev.duration || ev.length || 0) / 60)) : 45;
   const overview =
     safeText(stripHtmlTags(ev.description || ev.subtitle || ''), 320) ||
     `${ev.conference_title || 'Conférence & documentaire'} disponible en lecture et téléchargement libre sur Media.ccc.de.`;
+
+  const genres = ['Documentaire', 'Conférence Tech', 'Media.ccc.de'];
+  if (langLabel === 'VF') genres.unshift('VF');
 
   return {
     id: mediaId,
@@ -164,8 +167,8 @@ function buildItemFromMediaCccEvent(ev: MediaCccEvent): MediaItem | null {
     year: yearMatch ? yearMatch[0] : '2024',
     rating: 8.3,
     durationMinutes: durationMin,
-    genres: ['Documentaire', 'Conférence Tech', 'Media.ccc.de'],
-    statusLabel: 'Libre · MP4 HD',
+    genres: genres.slice(0, 4),
+    statusLabel: `Libre · ${langLabel} · MP4 HD`,
     authorizedPlayback: true,
     authorizedDownload: true,
     licenseName: licenseLabel,
@@ -193,13 +196,13 @@ async function fetchMediaCccEventsFromUrls(urls: string[]): Promise<MediaItem[]>
   return details.filter((x): x is MediaItem => Boolean(x));
 }
 
-export async function fetchMediaCccCatalog(limit = 6): Promise<MediaItem[]> {
+export async function fetchMediaCccCatalog(limit = 10): Promise<MediaItem[]> {
   const cacheKey = `ccc:recent:${limit}`;
   const cached = openFeedCache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return cached.items;
 
   try {
-    const res = await fetch(`https://api.media.ccc.de/public/events?limit=${Math.min(18, limit * 3)}`, {
+    const res = await fetch(`https://api.media.ccc.de/public/events?limit=${Math.min(30, limit * 3)}`, {
       headers: { Accept: 'application/json', 'User-Agent': 'KORA-OpenMedia/1.0' },
       signal: AbortSignal.timeout(5000),
     });
@@ -259,6 +262,10 @@ function buildItemFromWikimediaPage(page: WikimediaPage): MediaItem | null {
       ? 'anime'
       : 'movies';
 
+  const desc = safeText(stripHtmlTags(info.extmetadata?.ImageDescription?.value || ''), 280);
+  const isFrench = /\b(vf|french|fran[cç]ais|fr)\b/i.test(`${cleanTitle} ${desc}`);
+  const languageLabel = isFrench ? 'VF' : 'Universel / VO';
+
   upsertOpenStream({
     id: `str-wmc-${page.pageid}`,
     mediaId,
@@ -267,7 +274,7 @@ function buildItemFromWikimediaPage(page: WikimediaPage): MediaItem | null {
     quality: 'HD',
     playerType: 'mp4',
     streamUrl: info.url,
-    language: 'Universel / VO',
+    language: languageLabel,
     licenseLabel,
     broadcasterName: 'Wikimedia Commons',
   });
@@ -275,10 +282,11 @@ function buildItemFromWikimediaPage(page: WikimediaPage): MediaItem | null {
   const poster =
     info.thumburl ||
     (category === 'anime'
-      ? '/src/assets/images/kora_open_anime_1796315064694.jpg'
-      : '/src/assets/images/kora_open_film_1796315063455.jpg');
-  const desc = safeText(stripHtmlTags(info.extmetadata?.ImageDescription?.value || ''), 280);
+      ? '/src/assets/images/anime_studio_poster_1797153770997.jpg'
+      : '/src/assets/images/open_cinema_poster_1797153770397.jpg');
   const durationMin = info.duration ? Math.max(1, Math.round(info.duration / 60)) : 3;
+  const genres = category === 'anime' ? ['Animation', 'Wikimedia Commons'] : ['Documentaire', 'Wikimedia Commons'];
+  if (isFrench) genres.unshift('VF');
 
   return {
     id: mediaId,
@@ -292,15 +300,15 @@ function buildItemFromWikimediaPage(page: WikimediaPage): MediaItem | null {
     year: '2022',
     rating: 7.9,
     durationMinutes: durationMin,
-    genres: category === 'anime' ? ['Animation', 'Wikimedia Commons'] : ['Documentaire', 'Wikimedia Commons'],
-    statusLabel: 'Libre · Wikimedia',
+    genres: genres.slice(0, 4),
+    statusLabel: isFrench ? 'Libre · VF · Wikimedia' : 'Libre · Wikimedia',
     authorizedPlayback: true,
     authorizedDownload: true,
     licenseName: licenseLabel,
   };
 }
 
-export async function fetchWikimediaCatalog(limit = 6): Promise<MediaItem[]> {
+export async function fetchWikimediaCatalog(limit = 10): Promise<MediaItem[]> {
   const cacheKey = `wmc:recent:${limit}`;
   const cached = openFeedCache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return cached.items;
@@ -308,8 +316,8 @@ export async function fetchWikimediaCatalog(limit = 6): Promise<MediaItem[]> {
   try {
     const apiUrl =
       `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
-      `&gsrsearch=${encodeURIComponent('filetype:video animation OR blender OR documentary')}` +
-      `&gsrlimit=${Math.min(18, limit * 3)}&prop=videoinfo&viprop=url|mime|size|duration|extmetadata|thumburl&format=json&origin=*`;
+      `&gsrsearch=${encodeURIComponent('filetype:video animation OR blender OR documentary OR french')}` +
+      `&gsrlimit=${Math.min(28, limit * 3)}&prop=videoinfo&viprop=url|mime|size|duration|extmetadata|thumburl&format=json&origin=*`;
     const res = await fetch(apiUrl, {
       headers: { 'User-Agent': 'KORA-OpenMedia/1.0', Accept: 'application/json' },
       signal: AbortSignal.timeout(5000),
@@ -401,7 +409,7 @@ export async function searchPixabayVideos(query: string, limit = 4): Promise<Med
         licenseLabel: 'Pixabay Content License (Libre)',
         broadcasterName: 'Pixabay',
       });
-      const thumb = hit.videos?.large?.thumbnail || hit.videos?.medium?.thumbnail || '/src/assets/images/kora_open_film_1796315063455.jpg';
+      const thumb = hit.videos?.large?.thumbnail || hit.videos?.medium?.thumbnail || '/src/assets/images/open_cinema_poster_1797153770397.jpg';
       out.push({
         id: mediaId,
         externalId: String(hit.id),
@@ -471,7 +479,7 @@ export async function searchPexelsVideos(query: string, limit = 4): Promise<Medi
         licenseLabel: 'Pexels License (Libre)',
         broadcasterName: 'Pexels',
       });
-      const thumb = v.image || '/src/assets/images/kora_open_film_1796315063455.jpg';
+      const thumb = v.image || '/src/assets/images/open_cinema_poster_1797153770397.jpg';
       out.push({
         id: mediaId,
         externalId: String(v.id),
@@ -540,8 +548,8 @@ export async function resolveOpenVideoProviderItem(mediaId: string): Promise<Med
       category: row.category,
       title: row.title,
       overview: `Vidéo libre (${row.broadcaster_name}) disponible en lecture et téléchargement KORA.`,
-      poster: '/src/assets/images/kora_open_film_1796315063455.jpg',
-      backdrop: '/src/assets/images/kora_hero_cinema_1796315062933.jpg',
+      poster: '/src/assets/images/open_cinema_poster_1797153770397.jpg',
+      backdrop: '/src/assets/images/cinema_atelier_hero_1797153769912.jpg',
       year: '2025',
       rating: 8.0,
       genres: [row.broadcaster_name],

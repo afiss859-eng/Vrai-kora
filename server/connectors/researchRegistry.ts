@@ -849,7 +849,7 @@ export function wireSingleResearchEntry(entryId: string): { ok: boolean; error?:
   return { ok: true, payload: getResearchRegistryPayload() };
 }
 
-export async function wireAllResearchEntries(): Promise<{ wiredCount: number; payload: ResearchRegistryPayload }> {
+export function syncVerifiedResearchProviders(): number {
   let wiredCount = 0;
   const upsert = db.prepare(
     `INSERT INTO providers (
@@ -865,6 +865,7 @@ export async function wireAllResearchEntries(): Promise<{ wiredCount: number; pa
   const tx = db.transaction(() => {
     db.prepare('UPDATE adapter_configs SET enabled = 1, updated_at = ?').run(new Date().toISOString());
     db.prepare("UPDATE providers SET enabled = 1 WHERE authorization_status != 'requires_authorization'").run();
+    db.prepare("UPDATE players SET enabled = 1 WHERE authorization_status != 'requires_authorization'").run();
 
     for (const entry of RESEARCH_ENTRIES) {
       if (entry.status === 'unverified_research' || entry.status === 'service_identifier_only') {
@@ -879,14 +880,18 @@ export async function wireAllResearchEntries(): Promise<{ wiredCount: number; pa
         entry.name,
         check.url.toString(),
         JSON.stringify(inferCategoriesForSection(entry.section)),
-        `${entry.role} — Branché via Tout brancher`,
+        `${entry.role} — Branché automatiquement`,
         JSON.stringify([entry.section])
       );
       wiredCount += 1;
     }
   });
   tx();
+  return wiredCount;
+}
 
+export async function wireAllResearchEntries(): Promise<{ wiredCount: number; payload: ResearchRegistryPayload }> {
+  const wiredCount = syncVerifiedResearchProviders();
   const payload = await probeCatalogResearchApis();
   return { wiredCount, payload };
 }

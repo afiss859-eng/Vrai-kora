@@ -4,6 +4,7 @@ import type {
   CloudSyncState,
   CustomFootballEntry,
   CustomFootballFeed,
+  FailoverStatusSnapshot,
   FavoriteEntry,
   FootballMatch,
   FootballNewsItem,
@@ -181,15 +182,17 @@ export const koraApi = {
     return apiFetch<{ items: MediaItem[]; page?: number }>(`/api/discovery/catalog?${params.toString()}`);
   },
 
-  getMangaCatalog: (query = '', tag = '', page = 1) => {
-    const params = new URLSearchParams({ page: String(Math.max(1, page)) });
+  getMangaCatalog: (query = '', tag = '', page = 1, lang: 'fr' | 'fr-priority' | 'all' = 'fr-priority') => {
+    const params = new URLSearchParams({ page: String(Math.max(1, page)), lang });
     if (query) params.set('q', query);
     if (tag && tag !== 'Tous') params.set('tag', tag);
     return apiFetch<{ items: MangaItem[]; page?: number }>(`/api/manga?${params.toString()}`);
   },
 
-  getMangaChapters: (mangaId: string) =>
-    apiFetch<{ chapters: MangaChapter[] }>(`/api/manga/${encodeURIComponent(mangaId)}/chapters`),
+  getMangaChapters: (mangaId: string, lang: 'fr' | 'fr-priority' | 'all' = 'fr-priority') =>
+    apiFetch<{ chapters: MangaChapter[]; langMode?: string }>(
+      `/api/manga/${encodeURIComponent(mangaId)}/chapters?lang=${encodeURIComponent(lang)}`
+    ),
 
   getMangaChapterPages: (chapterId: string, quality: 'hd' | 'saver' = 'saver') =>
     apiFetch<MangaPagesPayload>(
@@ -372,6 +375,28 @@ export const koraApi = {
   refreshProvider: (id: string) =>
     apiFetch<{ provider: ProviderConnector }>(`/api/admin/providers/${encodeURIComponent(id)}/refresh`, {
       method: 'POST',
+    }),
+
+  getFailoverStatus: () => apiFetch<FailoverStatusSnapshot>('/api/providers/failover-status'),
+
+  activateAllProviders: () =>
+    apiFetch<{
+      activatedProviders: number;
+      activatedPlayers: number;
+      activatedAdapters: number;
+      wiredResearchCount: number;
+      providers: ProviderConnector[];
+      players: PlayerAdapter[];
+      failover: FailoverStatusSnapshot;
+    }>('/api/admin/providers/activate-all', { method: 'POST' }),
+
+  setFailoverPreference: (
+    domain: 'movies' | 'series' | 'anime' | 'manga' | 'football',
+    providerId: string
+  ) =>
+    apiFetch<{ failover: FailoverStatusSnapshot }>('/api/admin/providers/failover-prefer', {
+      method: 'POST',
+      body: JSON.stringify({ domain, providerId }),
     }),
 
   verifyAllSources: () =>

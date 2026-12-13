@@ -171,7 +171,7 @@ export function FootballHub({
 
   return (
     <section className="mx-auto max-w-7xl space-y-7 px-4 py-6 sm:px-8">
-      {/* Quick-Access Shortcut Strip matching frames 00:34 - 00:35 */}
+      {/* Quick-Access Shortcut Strip */}
       <div className="no-scrollbar flex items-start justify-between gap-3 overflow-x-auto pb-1 sm:justify-start sm:gap-6">
         {quickShortcuts.map((item) => {
           const Icon = item.icon;
@@ -183,15 +183,15 @@ export function FootballHub({
               className="flex min-w-[68px] shrink-0 flex-col items-center gap-2 text-center focus-visible:outline-none"
             >
               <span
-                className={`flex h-12 w-12 items-center justify-center rounded-full border transition-colors ${
+                className={`flex h-12 w-12 items-center justify-center rounded-xl border transition-colors ${
                   item.active
-                    ? 'border-[#14E3A2] bg-[#14E3A2]/15 text-[#14E3A2]'
-                    : 'border-white/10 bg-[#1C1E26] text-zinc-200 hover:border-white/25'
+                    ? 'border-[#FF5533] bg-[#FF5533]/15 text-[#FF6F52]'
+                    : 'border-white/10 bg-[#131214] text-zinc-200 hover:border-white/25'
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </span>
-              <span className={`text-[11px] font-medium whitespace-nowrap ${item.active ? 'text-[#14E3A2]' : 'text-zinc-300'}`}>
+              <span className={`text-[11px] font-medium whitespace-nowrap ${item.active ? 'text-[#FF6F52]' : 'text-zinc-300'}`}>
                 {item.label}
               </span>
             </button>
@@ -199,25 +199,25 @@ export function FootballHub({
         })}
       </div>
 
-      {/* Inline Football Video Player (Direct KORA playback) */}
+      {/* Inline Football Video Player */}
       {activeStream && (
-        <div ref={playerWrapperRef} className="overflow-hidden rounded-2xl border border-[#14E3A2]/50 bg-black">
-          <div className="flex items-center justify-between border-b border-white/10 bg-[#1C1E26] px-4 py-2.5">
+        <div ref={playerWrapperRef} className="overflow-hidden rounded-2xl border border-[#FF5533]/50 bg-black">
+          <div className="flex items-center justify-between border-b border-white/10 bg-[#131214] px-4 py-2.5">
             <div className="min-w-0 pr-3">
-              <span className="block truncate text-xs font-semibold text-white">{activeStream.title}</span>
-              <span className="block truncate text-[11px] text-[#14E3A2]">{activeStream.summary}</span>
+              <span className="block truncate font-display text-xs font-bold text-[#F4EFE6]">{activeStream.title}</span>
+              <span className="block truncate text-[11px] text-[#FF6F52]">{activeStream.summary}</span>
             </div>
             <button
               type="button"
               onClick={() => setActiveStream(null)}
               aria-label="Fermer le lecteur football"
-              className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-[#F4EFE6]"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
           {streamError ? (
-            <div className="flex aspect-video items-center justify-center bg-[#0D0E12] p-6 text-center text-xs text-red-400">
+            <div className="flex aspect-video items-center justify-center bg-[#09090B] p-6 text-center text-xs text-red-400">
               {streamError}
             </div>
           ) : (
@@ -236,18 +236,20 @@ export function FootballHub({
         </div>
       )}
 
-      {/* Custom Football Link Integration Panel (SportsNow, RSS, JSON or M3U/HLS) */}
+      {/* Custom Football Link Integration Panel */}
       {(showLinkForm || feeds.length > 0 || customEntries.length > 0) && (
-        <div className="rounded-2xl border border-white/10 bg-[#16181F] p-5">
+        <div className="rounded-2xl border border-white/10 bg-[#131214] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Link2 className="h-4 w-4 text-[#14E3A2]" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-white">Vos liens Football intégrés (SportsNow, RSS, JSON ou M3U/HLS)</h2>
+              <Link2 className="h-4 w-4 text-[#FF6F52]" aria-hidden="true" />
+              <h2 className="font-display text-sm font-bold text-[#F4EFE6]">
+                Vos liens Football intégrés (SportsNow, RSS, JSON ou M3U/HLS)
+              </h2>
             </div>
             <button
               type="button"
               onClick={() => setShowLinkForm((prev) => !prev)}
-              className="min-h-[38px] rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#14E3A2]"
+              className="min-h-[38px] shrink-0 rounded-lg border border-white/10 bg-[#1C1A1E] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#FF5533] whitespace-nowrap"
             >
               {showLinkForm ? 'Masquer' : 'Ajouter un lien'}
             </button>
@@ -260,7 +262,7 @@ export function FootballHub({
                 value={feedName}
                 onChange={(e) => setFeedName(e.target.value)}
                 placeholder="Nom du flux (ex: Premier League / SportsNow)"
-                className="min-h-[42px] rounded-lg border border-white/15 bg-[#0D0E12] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#14E3A2] focus:outline-none sm:col-span-4"
+                className="min-h-[42px] rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none sm:col-span-4"
               />
               <input
                 type="url"
@@ -268,12 +270,12 @@ export function FootballHub({
                 value={feedUrl}
                 onChange={(e) => setFeedUrl(e.target.value)}
                 placeholder="https://sportsnow.top/live/detail?id=... ou flux RSS, JSON, .m3u8"
-                className="min-h-[42px] rounded-lg border border-white/15 bg-[#0D0E12] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#14E3A2] focus:outline-none sm:col-span-6"
+                className="min-h-[42px] rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none sm:col-span-6"
               />
               <button
                 type="submit"
                 disabled={submittingFeed}
-                className="min-h-[42px] rounded-lg bg-[#14E3A2] px-4 py-2 text-xs font-bold text-[#090A0D] disabled:opacity-50 sm:col-span-2"
+                className="min-h-[42px] rounded-lg bg-[#FF5533] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-50 sm:col-span-2"
               >
                 {submittingFeed ? 'Analyse...' : 'Connecter'}
               </button>
@@ -286,7 +288,7 @@ export function FootballHub({
               {feeds.map((f) => (
                 <div
                   key={f.id}
-                  className="flex items-center gap-2 rounded-lg border border-[#14E3A2]/35 bg-[#14E3A2]/10 px-3 py-1.5 text-xs text-[#A5F6DA]"
+                  className="flex items-center gap-2 rounded-lg border border-[#FF5533]/35 bg-[#FF5533]/10 px-3 py-1.5 text-xs text-[#F4EFE6]"
                 >
                   <span className="font-medium">{f.name}</span>
                   <button
@@ -307,14 +309,14 @@ export function FootballHub({
               {customEntries.map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0D0E12] p-4"
+                  className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#09090B] p-4"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#14E3A2]">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#FF6F52]">
                       <span className="truncate font-semibold">{entry.feedName}</span>
                       <span className="font-mono-nums text-zinc-500">{entry.publishedAt}</span>
                     </div>
-                    <h3 className="mt-1.5 line-clamp-2 text-xs font-semibold text-white">{entry.title}</h3>
+                    <h3 className="mt-1.5 line-clamp-2 font-display text-xs font-semibold text-[#F4EFE6]">{entry.title}</h3>
                     <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">{entry.summary}</p>
                   </div>
 
@@ -323,7 +325,7 @@ export function FootballHub({
                       <button
                         type="button"
                         onClick={() => openInlineStream(entry)}
-                        className="flex items-center gap-1.5 rounded-lg bg-[#14E3A2] px-3 py-1.5 text-xs font-bold text-[#090A0D]"
+                        className="flex items-center gap-1.5 rounded-lg bg-[#FF5533] px-3 py-1.5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D]"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
                         <span>Lire dans KORA</span>
@@ -333,7 +335,7 @@ export function FootballHub({
                         href={entry.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#14E3A2] hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6F52] hover:underline"
                       >
                         <span>Consulter la source</span>
                         <ExternalLink className="h-3 w-3" />
@@ -357,8 +359,8 @@ export function FootballHub({
               onClick={() => setLeagueFilter(lg)}
               className={`min-h-[38px] shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 leagueFilter === lg
-                  ? 'bg-[#14E3A2] text-[#090A0D]'
-                  : 'border border-white/10 bg-[#16181F] text-zinc-300 hover:text-white'
+                  ? 'bg-[#FF5533] text-[#09090B]'
+                  : 'border border-white/10 bg-[#131214] text-zinc-300 hover:text-[#F4EFE6]'
               }`}
             >
               {lg}
@@ -366,7 +368,7 @@ export function FootballHub({
           ))}
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#16181F] p-1">
+        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#131214] p-1">
           {[
             { key: 'all', label: 'Tous' },
             { key: 'upcoming', label: 'À venir' },
@@ -377,7 +379,7 @@ export function FootballHub({
               type="button"
               onClick={() => setStatusFilter(tab.key as typeof statusFilter)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                statusFilter === tab.key ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                statusFilter === tab.key ? 'bg-[#1C1A1E] text-[#F4EFE6]' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {tab.label}
@@ -386,15 +388,15 @@ export function FootballHub({
         </div>
       </div>
 
-      {/* Horizontal-on-mobile / Grid-on-desktop Match Cards matching frames 00:34 - 00:35 */}
+      {/* Match Cards */}
       {loading ? (
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-40 animate-pulse rounded-xl border border-white/10 bg-[#16181F]" />
+            <div key={idx} className="h-40 animate-pulse rounded-xl border border-white/10 bg-[#131214]" />
           ))}
         </div>
       ) : filteredMatches.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#16181F] p-10 text-center">
+        <div className="rounded-2xl border border-white/10 bg-[#131214] p-10 text-center">
           <p className="text-sm font-medium text-zinc-200">Aucune rencontre trouvée pour ces filtres.</p>
         </div>
       ) : (
@@ -404,16 +406,16 @@ export function FootballHub({
             return (
               <article
                 key={match.id}
-                className="flex w-[300px] shrink-0 flex-col justify-between rounded-xl border border-white/10 bg-[#16181F] p-4 md:w-auto"
+                className="flex w-[300px] shrink-0 flex-col justify-between rounded-xl border border-white/10 bg-[#131214] p-4 md:w-auto"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
-                    <span className="truncate font-semibold text-zinc-200">{match.league}</span>
+                    <span className="truncate font-semibold text-[#F4EFE6]">{match.league}</span>
                     <span className="flex shrink-0 items-center gap-1.5 font-mono-nums">
                       {match.status === 'live' && (
-                        <span className="h-2 w-2 rounded-full bg-[#14E3A2] animate-pulse" aria-hidden="true" />
+                        <span className="h-2 w-2 rounded-full bg-[#FF5533] animate-pulse" aria-hidden="true" />
                       )}
-                      <span className={match.status === 'live' ? 'font-bold text-[#14E3A2]' : 'text-zinc-400'}>
+                      <span className={match.status === 'live' ? 'font-bold text-[#FF6F52]' : 'text-zinc-400'}>
                         {match.status === 'live'
                           ? 'EN DIRECT'
                           : match.status === 'finished'
@@ -433,7 +435,7 @@ export function FootballHub({
                           className="h-9 w-9 object-contain"
                         />
                       ) : (
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#242731] text-xs font-bold text-white">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1A1E] text-xs font-bold text-[#F4EFE6]">
                           {match.homeTeam.slice(0, 2).toUpperCase()}
                         </span>
                       )}
@@ -441,7 +443,7 @@ export function FootballHub({
                     </div>
 
                     <div className="shrink-0 text-center">
-                      <div className="font-mono-nums text-base font-bold text-white">
+                      <div className="font-mono-nums text-base font-bold text-[#F4EFE6]">
                         {match.homeScore !== null && match.awayScore !== null
                           ? `${match.homeScore} – ${match.awayScore}`
                           : match.time}
@@ -461,7 +463,7 @@ export function FootballHub({
                           className="h-9 w-9 object-contain"
                         />
                       ) : (
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#242731] text-xs font-bold text-white">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1A1E] text-xs font-bold text-[#F4EFE6]">
                           {match.awayTeam.slice(0, 2).toUpperCase()}
                         </span>
                       )}
@@ -470,7 +472,7 @@ export function FootballHub({
                   </div>
                 </div>
 
-                {/* Action strip: Notifier / Lire dans KORA / Official Broadcasters */}
+                {/* Action strip */}
                 <div className="mt-4 flex items-center gap-2 border-t border-white/10 pt-3">
                   <button
                     type="button"
@@ -484,8 +486,8 @@ export function FootballHub({
                     }
                     className={`flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       isReminded
-                        ? 'border border-[#14E3A2]/50 bg-[#14E3A2]/15 text-[#14E3A2]'
-                        : 'bg-[#252833] text-zinc-100 hover:bg-[#2E3240]'
+                        ? 'border border-[#FF5533]/50 bg-[#FF5533]/15 text-[#FF6F52]'
+                        : 'bg-[#1C1A1E] text-zinc-100 hover:bg-[#262329]'
                     }`}
                   >
                     <Bell className="h-3.5 w-3.5" aria-hidden="true" />
@@ -507,7 +509,7 @@ export function FootballHub({
                           publishedAt: match.date,
                         })
                       }
-                      className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#14E3A2] px-3 text-xs font-bold text-[#090A0D] whitespace-nowrap"
+                      className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#FF5533] px-3 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] whitespace-nowrap"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                       <span>Lire dans KORA</span>
@@ -519,9 +521,9 @@ export function FootballHub({
                         href={b.officialUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex min-h-[38px] items-center gap-1 rounded-lg border border-white/10 bg-[#1E2028] px-3 text-xs font-medium text-zinc-200 hover:border-[#14E3A2] hover:text-[#14E3A2] whitespace-nowrap"
+                        className="flex min-h-[38px] items-center gap-1 rounded-lg border border-white/10 bg-[#1C1A1E] px-3 text-xs font-medium text-zinc-200 hover:border-[#FF5533] hover:text-[#FF6F52] whitespace-nowrap"
                       >
-                        <ShieldCheck className="h-3.5 w-3.5 text-[#14E3A2]" aria-hidden="true" />
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#FF6F52]" aria-hidden="true" />
                         <span>{b.name}</span>
                         <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />
                       </a>
@@ -534,11 +536,11 @@ export function FootballHub({
         </div>
       )}
 
-      {/* Sports Shorts Hub / Portrait Editorial News Cards matching frame 00:35 */}
+      {/* Sports Shorts Hub */}
       {news.length > 0 && (
         <div className="pt-2">
           <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-white sm:text-xl">Sports Shorts Hub</h2>
+            <h2 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-xl">Sports Shorts Hub</h2>
             <span className="text-xs text-zinc-400">Actualités & résumés officiels</span>
           </div>
 
@@ -546,10 +548,10 @@ export function FootballHub({
             {news.map((item) => (
               <article
                 key={item.id}
-                className="group relative aspect-[3/4] w-[210px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#16181F] sm:w-auto"
+                className="group relative aspect-[3/4] w-[210px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#131214] sm:w-auto"
               >
                 <ResilientImage
-                  src={item.image || '/src/assets/images/kora_football_matchday_1796315062559.jpg'}
+                  src={item.image || '/src/assets/images/football_floodlights_card_1797153773837.jpg'}
                   alt={item.title}
                   fallbackTitle={item.title}
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -557,9 +559,9 @@ export function FootballHub({
                 <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent" />
 
                 <div className="absolute inset-x-0 bottom-0 p-3.5">
-                  <h3 className="line-clamp-3 text-sm font-bold leading-snug text-white">{item.title}</h3>
+                  <h3 className="line-clamp-3 font-display text-sm font-bold leading-snug text-[#F4EFE6]">{item.title}</h3>
                   <div className="mt-2.5 flex items-center gap-2 text-[11px] text-zinc-300">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-extrabold text-[#090A0D]">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#FF5533] text-[10px] font-extrabold text-[#09090B]">
                       FL
                     </span>
                     <span className="truncate font-medium">

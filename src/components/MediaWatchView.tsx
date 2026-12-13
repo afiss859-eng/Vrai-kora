@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Crown,
   Download,
   Loader2,
   Maximize,
@@ -80,10 +79,47 @@ function formatTime(sec: number): string {
 }
 
 function getRecLanguageLabel(rec: MediaItem): string {
-  const lower = rec.title.toLowerCase();
-  if (lower.includes('version française') || lower.includes('vf')) return 'En français';
-  if (lower.includes('vostfr')) return 'VOSTFR';
-  return rec.category === 'anime' ? 'VOSTFR' : 'En français';
+  const joined = `${rec.title} ${rec.statusLabel ?? ''} ${(rec.genres ?? []).join(' ')}`.toLowerCase();
+  if (/\b(vostfr|subfrench|sous-titr[ée]?\s*fr)\b/.test(joined)) return 'VOSTFR';
+  if (
+    /\b(vf|vff|truefrench|version\s+fran[cç]aise|french|fran[cç]ais)\b/.test(joined) ||
+    joined.includes('création fr') ||
+    joined.includes('animation fr')
+  ) {
+    return 'VF · FR';
+  }
+  return rec.category === 'anime' ? 'VOSTFR' : 'VO / Multi';
+}
+
+function scoreSourceLanguage(src: VideoSource, audioVersion: AudioVersion): number {
+  const text = `${src.language} ${src.providerName} ${src.url}`.toLowerCase();
+  const isVf = /\b(vf|vff|truefrench|french|fran[cç]ais|version\s+fran[cç]aise)\b/.test(text) || /^fr\b/.test(text.trim());
+  const isVostfr = /\b(vostfr|subfrench|sous-titr[ée]?\s*fr)\b/.test(text);
+  const isMulti = /\b(multi|universel|fr\s*\/\s*en)\b/.test(text);
+
+  if (audioVersion === 'Version française') {
+    if (isVf) return 0;
+    if (isVostfr) return 1;
+    if (isMulti) return 2;
+    return 3;
+  }
+  if (audioVersion === 'VOSTFR') {
+    if (isVostfr) return 0;
+    if (isVf) return 1;
+    if (isMulti) return 2;
+    return 3;
+  }
+  if (!isVf && !isVostfr) return 0;
+  if (isMulti) return 1;
+  return 2;
+}
+
+function scoreSourceQuality(q: VideoSource['quality']): number {
+  if (q === '1080p') return 0;
+  if (q === '720p') return 1;
+  if (q === 'HD') return 2;
+  if (q === '480p') return 3;
+  return 4;
 }
 
 export function MediaWatchView({
@@ -120,6 +156,9 @@ export function MediaWatchView({
 
   // Player controls state
   const [activeSourceId, setActiveSourceId] = useState<string>('');
+  const [autoFailover, setAutoFailover] = useState<boolean>(true);
+  const [failedSourceIds, setFailedSourceIds] = useState<string[]>([]);
+  const failedSourceIdsRef = useRef<string[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(0.9);
@@ -213,6 +252,8 @@ export function MediaWatchView({
       }
       setSelectedDownloadEpisodes([1]);
       setCompletedDownloadEps([]);
+      failedSourceIdsRef.current = [];
+      setFailedSourceIds([]);
       setDownloadError(null);
       setLoadingMedia(false);
       if (autoOpenDownload && srcRes.sources.some((s) => s.authorizedDownload)) {
@@ -227,8 +268,13 @@ export function MediaWatchView({
 
   const episodeSources = useMemo(() => {
     const matching = sources.filter((s) => (s.episodeNumber ?? 1) === selectedEpisode);
-    return matching.length > 0 ? matching : sources;
-  }, [sources, selectedEpisode]);
+    const pool = matching.length > 0 ? matching : sources;
+    return [...pool].sort((a, b) => {
+      const langDiff = scoreSourceLanguage(a, audioVersion) - scoreSourceLanguage(b, audioVersion);
+      if (langDiff !== 0) return langDiff;
+      return scoreSourceQuality(a.quality) - scoreSourceQuality(b.quality);
+    });
+  }, [sources, selectedEpisode, audioVersion]);
 
   const activeSource = useMemo(
     () => episodeSources.find((s) => s.id === activeSourceId) ?? episodeSources[0] ?? null,
@@ -240,15 +286,52 @@ export function MediaWatchView({
     [episodeSources]
   );
 
+  const triggerSourceFailover = useCallback(
+    (failedId: string, reasonLabel: string) => {
+      const prev = failedSourceIdsRef.current;
+      const nextFailed = prev.includes(failedId) ? prev : [...prev, failedId];
+      failedSourceIdsRef.current = nextFailed;
+      setFailedSourceIds(nextFailed);
+      if (!autoFailover) {
+        setNotice(`${reasonLabel} — activez le basculeur automatique ou choisissez une autre source.`);
+        return;
+      }
+      const current = episodeSources.find((s) => s.id === failedId);
+      const nextHealthy = episodeSources.find((s) => s.id !== failedId && !nextFailed.includes(s.id));
+      if (nextHealthy) {
+        setActiveSourceId(nextHealthy.id);
+        setNotice(
+          `Basculeur auto : « ${current?.providerName || 'Source'} » indisponible → bascule vers « ${nextHealthy.providerName} (${nextHealthy.quality}) ».`
+        );
+      } else {
+        setNotice(`${reasonLabel} — toutes les sources disponibles pour cet épisode ont été testées.`);
+      }
+    },
+    [autoFailover, episodeSources]
+  );
+
+  const triggerSourceFailoverRef = useRef(triggerSourceFailover);
+  useEffect(() => {
+    triggerSourceFailoverRef.current = triggerSourceFailover;
+  }, [triggerSourceFailover]);
+
   const selectEpisodeAndSource = useCallback(
     (epNumber: number) => {
       setSelectedEpisode(epNumber);
-      const matching = sources.filter((s) => (s.episodeNumber ?? 1) === epNumber);
+      failedSourceIdsRef.current = [];
+      setFailedSourceIds([]);
+      const matching = sources
+        .filter((s) => (s.episodeNumber ?? 1) === epNumber)
+        .sort((a, b) => {
+          const langDiff = scoreSourceLanguage(a, audioVersion) - scoreSourceLanguage(b, audioVersion);
+          if (langDiff !== 0) return langDiff;
+          return scoreSourceQuality(a.quality) - scoreSourceQuality(b.quality);
+        });
       if (matching.length > 0) {
         setActiveSourceId(matching[0].id);
       }
     },
-    [sources]
+    [sources, audioVersion]
   );
 
   const seasonsList = useMemo(() => {
@@ -401,12 +484,16 @@ export function MediaWatchView({
         seekStart();
       });
       hls.on(Hls.Events.ERROR, (_ev, data) => {
-        if (data.fatal) {
-          setNotice('Flux HLS indisponible — basculez sur une autre source autorisée.');
+        if (data.fatal && activeSource) {
+          triggerSourceFailoverRef.current(activeSource.id, 'Flux HLS indisponible');
         }
       });
     } else if (isHls && !video.canPlayType('application/vnd.apple.mpegurl')) {
-      setNotice('Ce navigateur ne prend pas en charge ce flux HLS directement — sélectionnez une source MP4.');
+      if (activeSource) {
+        triggerSourceFailoverRef.current(activeSource.id, 'Flux HLS non pris en charge par ce navigateur');
+      } else {
+        setNotice('Ce navigateur ne prend pas en charge ce flux HLS directement — sélectionnez une source MP4.');
+      }
     } else {
       video.src = playbackUrl;
       video.addEventListener('loadedmetadata', seekStart, { once: true });
@@ -434,10 +521,22 @@ export function MediaWatchView({
 
   const handleAudioChange = (val: AudioVersion) => {
     setAudioVersion(val);
+    failedSourceIdsRef.current = [];
+    setFailedSourceIds([]);
     if (val === 'Version française' || val === 'VOSTFR') {
       setActiveSubtitleLang('fr');
     } else {
       setActiveSubtitleLang('en');
+    }
+    const matching = sources.filter((s) => (s.episodeNumber ?? 1) === selectedEpisode);
+    const pool = matching.length > 0 ? matching : sources;
+    const bestForAudio = [...pool].sort((a, b) => {
+      const langDiff = scoreSourceLanguage(a, val) - scoreSourceLanguage(b, val);
+      if (langDiff !== 0) return langDiff;
+      return scoreSourceQuality(a.quality) - scoreSourceQuality(b.quality);
+    })[0];
+    if (bestForAudio) {
+      setActiveSourceId(bestForAudio.id);
     }
   };
 
@@ -497,16 +596,25 @@ export function MediaWatchView({
     );
   };
 
-  const resolveSourceForEpisode = useCallback(
-    (epNumber: number): VideoSource | null => {
+  const resolveCandidateSourcesForEpisode = useCallback(
+    (epNumber: number): VideoSource[] => {
       const epMatches = sources.filter((s) => (s.episodeNumber ?? 1) === epNumber && s.authorizedDownload);
-      if (epMatches.length === 0) return downloadableSource;
-      const byQuality = epMatches.find(
-        (s) => s.quality.toLowerCase() === selectedDownloadQuality.toLowerCase()
-      );
-      return byQuality ?? epMatches[0];
+      const pool = epMatches.length > 0 ? epMatches : downloadableSource ? [downloadableSource] : [];
+      return [...pool].sort((a, b) => {
+        const aExact = a.quality.toLowerCase() === selectedDownloadQuality.toLowerCase() ? 0 : 1;
+        const bExact = b.quality.toLowerCase() === selectedDownloadQuality.toLowerCase() ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+        const langDiff = scoreSourceLanguage(a, audioVersion) - scoreSourceLanguage(b, audioVersion);
+        if (langDiff !== 0) return langDiff;
+        return scoreSourceQuality(a.quality) - scoreSourceQuality(b.quality);
+      });
     },
-    [sources, downloadableSource, selectedDownloadQuality]
+    [sources, downloadableSource, selectedDownloadQuality, audioVersion]
+  );
+
+  const resolveSourceForEpisode = useCallback(
+    (epNumber: number): VideoSource | null => resolveCandidateSourcesForEpisode(epNumber)[0] ?? null,
+    [resolveCandidateSourcesForEpisode]
   );
 
   const buildDownloadFilename = useCallback(
@@ -547,8 +655,8 @@ export function MediaWatchView({
     try {
       for (const epNum of selectedDownloadEpisodes) {
         if (batchCancelledRef.current) break;
-        const src = resolveSourceForEpisode(epNum);
-        if (!src) continue;
+        const candidateSources = resolveCandidateSourcesForEpisode(epNum);
+        if (candidateSources.length === 0) continue;
 
         setDownloadingEp(epNum);
         const epLabel =
@@ -566,21 +674,38 @@ export function MediaWatchView({
             (d.status === 'paused' || d.status === 'error')
         );
 
-        const rec = await koraDownloadEngine.startOrResumeOfflineDownload({
-          existingId: existingPaused?.id,
-          media: {
-            id: media.id,
-            title: media.title,
-            poster: media.poster,
-            backdrop: media.backdrop,
-            category: media.category,
-          },
-          episodeLabel: epLabel,
-          quality: selectedDownloadQuality,
-          audioVersion,
-          fileName,
-          sourceUrl: src.url,
-        });
+        let rec: DownloadRecord | null = null;
+        let lastErr: unknown = null;
+        for (let i = 0; i < candidateSources.length; i += 1) {
+          const src = candidateSources[i];
+          try {
+            rec = await koraDownloadEngine.startOrResumeOfflineDownload({
+              existingId: i === 0 ? existingPaused?.id : undefined,
+              media: {
+                id: media.id,
+                title: media.title,
+                poster: media.poster,
+                backdrop: media.backdrop,
+                category: media.category,
+              },
+              episodeLabel: epLabel,
+              quality: src.quality || selectedDownloadQuality,
+              audioVersion,
+              fileName,
+              sourceUrl: src.url,
+            });
+            if (i > 0) {
+              setNotice(`Basculeur auto téléchargement : source de secours « ${src.providerName} » utilisée.`);
+            }
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (!autoFailover) throw err;
+          }
+        }
+        if (!rec) {
+          throw lastErr instanceof Error ? lastErr : new Error('Aucune source de téléchargement disponible.');
+        }
 
         setActiveDownloadId(rec.id);
         if (rec.status === 'completed') {
@@ -608,8 +733,8 @@ export function MediaWatchView({
 
     try {
       for (const epNum of selectedDownloadEpisodes) {
-        const src = resolveSourceForEpisode(epNum);
-        if (!src) continue;
+        const candidateSources = resolveCandidateSourcesForEpisode(epNum);
+        if (candidateSources.length === 0) continue;
         setDownloadingEp(epNum);
         const epLabel =
           media.category === 'movies'
@@ -617,20 +742,38 @@ export function MediaWatchView({
             : `S${String(selectedSeason).padStart(2, '0')} E${String(epNum).padStart(2, '0')}`;
         const fileName = buildDownloadFilename(epNum);
 
-        const rec = await koraDownloadEngine.triggerDirectDeviceDownload({
-          media: {
-            id: media.id,
-            title: media.title,
-            poster: media.poster,
-            backdrop: media.backdrop,
-            category: media.category,
-          },
-          episodeLabel: epLabel,
-          quality: selectedDownloadQuality,
-          audioVersion,
-          fileName,
-          sourceUrl: src.url,
-        });
+        let rec: DownloadRecord | null = null;
+        let lastErr: unknown = null;
+        for (let i = 0; i < candidateSources.length; i += 1) {
+          const src = candidateSources[i];
+          try {
+            rec = await koraDownloadEngine.triggerDirectDeviceDownload({
+              media: {
+                id: media.id,
+                title: media.title,
+                poster: media.poster,
+                backdrop: media.backdrop,
+                category: media.category,
+              },
+              episodeLabel: epLabel,
+              quality: src.quality || selectedDownloadQuality,
+              audioVersion,
+              fileName,
+              sourceUrl: src.url,
+            });
+            if (i > 0) {
+              setNotice(`Basculeur auto téléchargement : source « ${src.providerName} » utilisée.`);
+            }
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (!autoFailover) throw err;
+          }
+        }
+        if (!rec) {
+          throw lastErr instanceof Error ? lastErr : new Error('Impossible de lancer le téléchargement direct.');
+        }
+
         setCompletedDownloadEps((prev) => (prev.includes(epNum) ? prev : [...prev, epNum]));
         onDownloadCompleted?.(rec);
       }
@@ -720,7 +863,7 @@ export function MediaWatchView({
         ref={playerContainerRef}
         className="relative w-full bg-black sm:mt-4 sm:overflow-hidden sm:rounded-t-2xl sm:border sm:border-white/10"
       >
-        {/* Top Overlay Bar: Back < + Source & Quality triggers */}
+        {/* Top Overlay Bar */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-black/80 via-black/30 to-transparent px-3 py-2.5 sm:px-5">
           <button
             type="button"
@@ -730,7 +873,7 @@ export function MediaWatchView({
               onBack();
             }}
             aria-label="Retour au catalogue"
-            className="pointer-events-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/80 sm:px-3.5 sm:gap-1.5"
+            className="pointer-events-auto flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#09090B]/70 text-[#F4EFE6] backdrop-blur-sm transition-colors hover:bg-[#09090B]/90 sm:px-3.5 sm:gap-1.5"
           >
             <ArrowLeft className="h-5 w-5" />
             <span className="hidden text-xs font-medium sm:inline">Retour</span>
@@ -740,9 +883,9 @@ export function MediaWatchView({
             <button
               type="button"
               onClick={() => setShowSettingsMenu(showSettingsMenu === 'source' ? null : 'source')}
-              className="pointer-events-auto flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-3.5 text-xs font-medium text-zinc-100 backdrop-blur-sm hover:border-[#14E3A2]"
+              className="pointer-events-auto flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#09090B]/75 px-3.5 text-xs font-medium text-[#F4EFE6] backdrop-blur-sm hover:border-[#FF5533]"
             >
-              <Tv className="h-3.5 w-3.5 text-[#14E3A2]" aria-hidden="true" />
+              <Tv className="h-3.5 w-3.5 text-[#FF6F52]" aria-hidden="true" />
               <span>{activeSource.quality}</span>
               <span className="text-zinc-400">· {activeSource.providerName}</span>
             </button>
@@ -757,11 +900,11 @@ export function MediaWatchView({
                 src={media.backdrop || media.poster}
                 alt={media.title}
                 fallbackTitle={media.title}
-                className="h-full w-full object-cover opacity-55"
+                className="h-full w-full object-cover opacity-50"
               />
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/65 px-6 text-center">
-                <Tv className="h-9 w-9 text-[#14E3A2]" aria-hidden="true" />
-                <p className="mt-2 text-sm font-semibold text-white">
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#09090B]/70 px-6 text-center">
+                <Tv className="h-9 w-9 text-[#FF6F52]" aria-hidden="true" />
+                <p className="mt-2 font-display text-sm font-semibold text-[#F4EFE6]">
                   {loadingMedia ? 'Chargement des flux autorisés...' : 'Flux vidéo non encore relié pour ce titre'}
                 </p>
                 <p className="mt-1 max-w-md text-xs text-zinc-300">
@@ -772,7 +915,7 @@ export function MediaWatchView({
                     type="button"
                     disabled={suggestingMedia || suggestedMedia}
                     onClick={() => void handleSuggestCurrentMedia()}
-                    className="mt-3.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#14E3A2] px-4 text-xs font-bold text-[#090A0D] disabled:opacity-70"
+                    className="mt-3.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#FF5533] px-4 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-70"
                   >
                     {suggestingMedia ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -817,7 +960,11 @@ export function MediaWatchView({
               onError={() => {
                 const v = videoRef.current;
                 if (!v || (!v.currentSrc && !v.src)) return;
-                setNotice('Source vidéo indisponible dans ce lecteur — sélectionnez une autre qualité ou téléchargez le fichier.');
+                if (activeSource && !offlinePlayback) {
+                  triggerSourceFailover(activeSource.id, 'Source vidéo indisponible dans ce lecteur');
+                } else {
+                  setNotice('Source vidéo indisponible dans ce lecteur — sélectionnez une autre qualité ou téléchargez le fichier.');
+                }
               }}
             >
               {subtitles.map((sub) => (
@@ -836,7 +983,7 @@ export function MediaWatchView({
 
         {/* Video Controls Bar */}
         {(activeSource || offlinePlayback) && (
-          <div className="border-t border-white/10 bg-[#14161B] px-3 py-2.5 sm:px-5">
+          <div className="border-t border-white/10 bg-[#131214] px-3 py-2.5 sm:px-5">
             <div className="mb-2 flex items-center gap-2.5">
               <span className="text-[11px] text-zinc-400 font-mono-nums">{formatTime(currentTime)}</span>
               <input
@@ -850,7 +997,7 @@ export function MediaWatchView({
                   setCurrentTime(next);
                   if (videoRef.current) videoRef.current.currentTime = next;
                 }}
-                className="h-1.5 flex-1 cursor-pointer accent-[#14E3A2]"
+                className="h-1.5 flex-1 cursor-pointer accent-[#FF5533]"
               />
               <span className="text-[11px] text-zinc-400 font-mono-nums">{formatTime(duration)}</span>
             </div>
@@ -866,7 +1013,7 @@ export function MediaWatchView({
                     else v.pause();
                   }}
                   aria-label={isPlaying ? 'Pause' : 'Lecture'}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#14E3A2] text-[#090A0D]"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FF5533] text-[#09090B] hover:bg-[#FF6B4D]"
                 >
                   {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
                 </button>
@@ -876,7 +1023,7 @@ export function MediaWatchView({
                     if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
                   }}
                   aria-label="Reculer de 10 secondes"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-200 hover:border-white/25"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </button>
@@ -888,7 +1035,7 @@ export function MediaWatchView({
                     }
                   }}
                   aria-label="Avancer de 10 secondes"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-200 hover:border-white/25"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
                 </button>
@@ -900,7 +1047,7 @@ export function MediaWatchView({
                     setIsMuted(videoRef.current.muted);
                   }}
                   aria-label={isMuted ? 'Activer le son' : 'Couper le son'}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-200 hover:border-white/25"
                 >
                   {isMuted || volume === 0 ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                 </button>
@@ -920,7 +1067,7 @@ export function MediaWatchView({
                       videoRef.current.muted = val === 0;
                     }
                   }}
-                  className="hidden w-16 cursor-pointer accent-[#14E3A2] sm:block"
+                  className="hidden w-16 cursor-pointer accent-[#FF5533] sm:block"
                 />
               </div>
 
@@ -929,7 +1076,7 @@ export function MediaWatchView({
                   <button
                     type="button"
                     onClick={() => setShowSettingsMenu(showSettingsMenu === 'quality' ? null : 'quality')}
-                    className="flex min-h-[36px] items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-200"
+                    className="flex min-h-[36px] items-center gap-1 rounded-lg border border-white/15 bg-[#1C1A1E] px-2.5 py-1.5 text-xs font-medium text-zinc-200"
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" />
                     <span>
@@ -943,7 +1090,7 @@ export function MediaWatchView({
                 <button
                   type="button"
                   onClick={() => setShowSettingsMenu(showSettingsMenu === 'subtitles' ? null : 'subtitles')}
-                  className="flex min-h-[36px] items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-200"
+                  className="flex min-h-[36px] items-center gap-1 rounded-lg border border-white/15 bg-[#1C1A1E] px-2.5 py-1.5 text-xs font-medium text-zinc-200"
                 >
                   <Captions className="h-3.5 w-3.5" />
                   <span>{activeSubtitleLang === 'off' ? 'ST Off' : activeSubtitleLang.toUpperCase()}</span>
@@ -957,7 +1104,7 @@ export function MediaWatchView({
                     setPlaybackRate(next);
                     if (videoRef.current) videoRef.current.playbackRate = next;
                   }}
-                  className="min-h-[36px] rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-200 font-mono-nums"
+                  className="min-h-[36px] rounded-lg border border-white/15 bg-[#1C1A1E] px-2.5 py-1.5 text-xs font-medium text-zinc-200 font-mono-nums"
                 >
                   {playbackRate}x
                 </button>
@@ -966,7 +1113,7 @@ export function MediaWatchView({
                   type="button"
                   onClick={togglePip}
                   aria-label="Image dans l’image"
-                  className="hidden h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200 sm:flex"
+                  className="hidden h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#1C1A1E] text-zinc-200 sm:flex"
                 >
                   <PictureInPicture2 className="h-3.5 w-3.5" />
                 </button>
@@ -975,7 +1122,7 @@ export function MediaWatchView({
                   type="button"
                   onClick={toggleFullscreen}
                   aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-zinc-200"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#1C1A1E] text-zinc-200"
                 >
                   {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
                 </button>
@@ -986,7 +1133,7 @@ export function MediaWatchView({
 
         {/* Popover Menus (Source / Quality / Subtitles) */}
         {showSettingsMenu && (
-          <div className="absolute right-4 bottom-16 z-30 w-60 rounded-xl border border-white/15 bg-[#1C1E26] p-1.5 shadow-2xl">
+          <div className="absolute right-4 bottom-16 z-30 w-60 rounded-xl border border-white/15 bg-[#1C1A1E] p-1.5 shadow-2xl">
             {showSettingsMenu === 'source' &&
               episodeSources.map((src) => (
                 <button
@@ -997,7 +1144,7 @@ export function MediaWatchView({
                     setShowSettingsMenu(null);
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
-                    src.id === activeSource?.id ? 'bg-[#14E3A2]/15 text-[#14E3A2]' : 'text-zinc-200 hover:bg-white/5'
+                    src.id === activeSource?.id ? 'bg-[#FF5533]/20 text-[#FF6F52]' : 'text-zinc-200 hover:bg-white/5'
                   }`}
                 >
                   <span className="truncate">{src.providerName}</span>
@@ -1015,7 +1162,7 @@ export function MediaWatchView({
                     setShowSettingsMenu(null);
                   }}
                   className={`block w-full rounded-lg px-3 py-2 text-left text-xs ${
-                    activeHlsLevel === -1 ? 'bg-[#14E3A2]/15 text-[#14E3A2]' : 'text-zinc-200 hover:bg-white/5'
+                    activeHlsLevel === -1 ? 'bg-[#FF5533]/20 text-[#FF6F52]' : 'text-zinc-200 hover:bg-white/5'
                   }`}
                 >
                   Auto (Adaptatif)
@@ -1031,7 +1178,7 @@ export function MediaWatchView({
                     }}
                     className={`block w-full rounded-lg px-3 py-2 text-left text-xs font-mono-nums ${
                       activeHlsLevel === lvl.index
-                        ? 'bg-[#14E3A2]/15 text-[#14E3A2]'
+                        ? 'bg-[#FF5533]/20 text-[#FF6F52]'
                         : 'text-zinc-200 hover:bg-white/5'
                     }`}
                   >
@@ -1050,7 +1197,7 @@ export function MediaWatchView({
                     setShowSettingsMenu(null);
                   }}
                   className={`block w-full rounded-lg px-3 py-2 text-left text-xs ${
-                    activeSubtitleLang === 'off' ? 'bg-[#14E3A2]/15 text-[#14E3A2]' : 'text-zinc-200 hover:bg-white/5'
+                    activeSubtitleLang === 'off' ? 'bg-[#FF5533]/20 text-[#FF6F52]' : 'text-zinc-200 hover:bg-white/5'
                   }`}
                 >
                   Désactivés
@@ -1065,7 +1212,7 @@ export function MediaWatchView({
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
                       activeSubtitleLang === sub.lang
-                        ? 'bg-[#14E3A2]/15 text-[#14E3A2]'
+                        ? 'bg-[#FF5533]/20 text-[#FF6F52]'
                         : 'text-zinc-200 hover:bg-white/5'
                     }`}
                   >
@@ -1079,21 +1226,21 @@ export function MediaWatchView({
         )}
       </div>
 
-      {/* Warm Gold Cinema Quality Strip directly under player (matching frame 00:14, zero fake paywalls) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[#E8C67B]/25 bg-gradient-to-r from-[#342914] via-[#4A3818] to-[#261E0E] px-4 py-3 sm:rounded-b-xl sm:border-x sm:px-6">
+      {/* Architectural Cinema Quality Control Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-y border-white/10 bg-gradient-to-r from-[#1A1312] via-[#151316] to-[#131214] px-4 py-3 sm:rounded-b-xl sm:border-x sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E8C67B]/40 bg-[#E8C67B]/15 text-[#F4D99A]">
-            <Crown className="h-4 w-4" aria-hidden="true" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FF5533]/40 bg-[#FF5533]/12 text-[#FF6F52]">
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#FAF0D7]">
+            <p className="truncate font-display text-sm font-semibold text-[#F4EFE6]">
               {offlinePlayback
                 ? `Mode hors connexion KORA · ${offlinePlayback.record.quality}`
                 : activeSource
                   ? `Lecture directe · ${activeSource.quality}`
                   : 'Diffusion directe KORA'}
             </p>
-            <p className="truncate text-xs text-[#E8C67B]/85">
+            <p className="truncate text-xs text-zinc-400">
               {offlinePlayback
                 ? 'Lu depuis le stockage privé KORA sans Internet'
                 : 'Sans pub · HD · Téléchargement direct & hors connexion inclus'}
@@ -1105,7 +1252,7 @@ export function MediaWatchView({
             <button
               type="button"
               onClick={() => void activateOfflineRecord(matchingOfflineRecord.id)}
-              className="min-h-[36px] shrink-0 rounded-full border border-[#14E3A2]/50 bg-[#14E3A2]/15 px-3.5 py-1.5 text-xs font-bold text-[#14E3A2] whitespace-nowrap"
+              className="min-h-[36px] shrink-0 rounded-lg border border-[#FF5533]/50 bg-[#FF5533]/15 px-3.5 py-1.5 text-xs font-bold text-[#FF6F52] whitespace-nowrap"
             >
               Lire hors connexion
             </button>
@@ -1118,7 +1265,7 @@ export function MediaWatchView({
                 offlineCleanupRef.current = null;
                 setOfflinePlayback(null);
               }}
-              className="min-h-[36px] shrink-0 rounded-full border border-white/20 bg-black/30 px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap"
+              className="min-h-[36px] shrink-0 rounded-lg border border-white/20 bg-[#09090B]/60 px-3.5 py-1.5 text-xs font-semibold text-[#F4EFE6] whitespace-nowrap"
             >
               Flux en ligne
             </button>
@@ -1127,16 +1274,16 @@ export function MediaWatchView({
             <button
               type="button"
               onClick={() => setShowSettingsMenu(showSettingsMenu === 'source' ? null : 'source')}
-              className="min-h-[36px] shrink-0 rounded-full bg-gradient-to-r from-[#F7E4B6] to-[#E8C67B] px-4 py-1.5 text-xs font-bold text-[#14110B] transition-opacity hover:opacity-95 whitespace-nowrap"
+              className="min-h-[36px] shrink-0 rounded-lg bg-[#FF5533] px-4 py-1.5 text-xs font-bold text-[#09090B] transition-colors hover:bg-[#FF6B4D] whitespace-nowrap"
             >
-              Qualité & Sources
+              Qualité &amp; Sources
             </button>
           )}
         </div>
       </div>
 
       {notice && (
-        <div className="mx-4 mt-3 rounded-xl border border-[#14E3A2]/35 bg-[#14E3A2]/10 px-4 py-2.5 text-xs text-[#9BF5D6] sm:mx-0">
+        <div className="mx-4 mt-3 rounded-xl border border-[#FF5533]/35 bg-[#FF5533]/10 px-4 py-2.5 text-xs text-[#F4EFE6] sm:mx-0">
           {notice}
         </div>
       )}
@@ -1145,25 +1292,25 @@ export function MediaWatchView({
       <div className="px-4 pt-5 sm:px-0">
         {/* Title + Info > */}
         <div className="flex items-start justify-between gap-4">
-          <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl text-balance">
+          <h1 className="font-display text-xl font-bold tracking-tight text-[#F4EFE6] sm:text-2xl text-balance">
             {media.title}{' '}
             <span className="font-normal text-zinc-400">[{audioVersion}]</span>
           </h1>
           <button
             type="button"
             onClick={() => setShowInfo((prev) => !prev)}
-            className="flex min-h-[36px] shrink-0 items-center gap-0.5 py-1 text-xs font-medium text-zinc-300 hover:text-[#14E3A2] whitespace-nowrap"
+            className="flex min-h-[36px] shrink-0 items-center gap-0.5 py-1 text-xs font-medium text-zinc-300 hover:text-[#FF6F52] whitespace-nowrap"
           >
             <span>Info</span>
             <ChevronRight className={`h-4 w-4 transition-transform ${showInfo ? 'rotate-90' : ''}`} />
           </button>
         </div>
 
-        {/* Clean Unboxed Metadata Line matching video */}
+        {/* Clean Unboxed Metadata Line */}
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-zinc-400 font-mono-nums">
           <Tv className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
           <span aria-hidden="true">|</span>
-          <span className="inline-flex items-center gap-1 text-[#E8C67B]">
+          <span className="inline-flex items-center gap-1 text-[#F5A623]">
             <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             <span>{media.rating > 0 ? media.rating.toFixed(1) : '8.0'}</span>
           </span>
@@ -1188,7 +1335,7 @@ export function MediaWatchView({
 
         {/* Expandable Info Drawer */}
         {showInfo && (
-          <div className="mt-4 space-y-2.5 rounded-xl border border-white/10 bg-[#16181F] p-4 text-sm">
+          <div className="mt-4 space-y-2.5 rounded-xl border border-white/10 bg-[#131214] p-4 text-sm">
             <p className="leading-relaxed text-zinc-300">{media.overview}</p>
             {(media.genres?.length ?? 0) > 0 && (
               <p className="text-xs text-zinc-400">Genres : {media.genres.join(' · ')}</p>
@@ -1201,15 +1348,15 @@ export function MediaWatchView({
           </div>
         )}
 
-        {/* Horizontal Action Strip (Ajouter à la liste, Partager, Télécharger) */}
+        {/* Horizontal Action Strip */}
         <div className="no-scrollbar mt-4 flex items-center gap-2.5 overflow-x-auto pb-1">
           <button
             type="button"
             onClick={() => onToggleFavorite(media)}
-            className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               isFavorite
-                ? 'border-[#14E3A2]/60 bg-[#14E3A2]/15 text-[#14E3A2]'
-                : 'border-white/10 bg-[#1C1E26] text-zinc-100 hover:border-white/25'
+                ? 'border-[#FF5533]/60 bg-[#FF5533]/15 text-[#FF6F52]'
+                : 'border-white/10 bg-[#1C1A1E] text-[#F4EFE6] hover:border-white/25'
             }`}
           >
             <Bookmark className="h-4 w-4" fill={isFavorite ? 'currentColor' : 'none'} />
@@ -1219,7 +1366,7 @@ export function MediaWatchView({
           <button
             type="button"
             onClick={handleShare}
-            className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-white/10 bg-[#1C1E26] px-4 py-2 text-xs font-medium text-zinc-100 hover:border-white/25 whitespace-nowrap"
+            className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-[#1C1A1E] px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-white/25 whitespace-nowrap"
           >
             <Share2 className="h-4 w-4" />
             <span>{shareFeedback || 'Partager'}</span>
@@ -1229,7 +1376,7 @@ export function MediaWatchView({
             <button
               type="button"
               onClick={() => openDownloadDrawer(selectedEpisode)}
-              className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full bg-[#14E3A2] px-4 py-2 text-xs font-bold text-[#090A0D] transition-opacity hover:opacity-90 whitespace-nowrap"
+              className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg bg-[#FF5533] px-4 py-2 text-xs font-bold text-[#09090B] transition-colors hover:bg-[#FF6B4D] whitespace-nowrap"
             >
               <Download className="h-4 w-4" />
               <span>Télécharger</span>
@@ -1237,24 +1384,69 @@ export function MediaWatchView({
           )}
         </div>
 
-        {/* Ressource / Épisodes Section matching frames 00:14 - 00:25 */}
+        {/* Ressource / Épisodes Section */}
         <div className="mt-6 border-t border-white/10 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <h2 className="text-base font-bold text-white">Ressource</h2>
+              <h2 className="font-display text-base font-bold text-[#F4EFE6]">Ressource</h2>
               <span className="flex items-center gap-1 text-xs text-zinc-400">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#14E3A2]" aria-hidden="true" />
+                <ShieldCheck className="h-3.5 w-3.5 text-[#FF6F52]" aria-hidden="true" />
                 <span>{activeSource?.providerName || media.licenseName || 'Source vérifiée KORA'}</span>
               </span>
             </div>
+
+            {episodeSources.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAutoFailover((prev) => !prev)}
+                className={`flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  autoFailover
+                    ? 'border-[#FF5533]/50 bg-[#FF5533]/10 text-[#FF6F52]'
+                    : 'border-white/10 bg-[#1C1A1E] text-zinc-400'
+                }`}
+              >
+                <span>Basculeur auto : {autoFailover ? 'ON' : 'OFF'}</span>
+              </button>
+            )}
           </div>
+
+          {episodeSources.length > 1 && (
+            <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto pb-1">
+              {episodeSources.map((src) => {
+                const isActive = src.id === activeSource?.id;
+                const isFailed = failedSourceIds.includes(src.id);
+                return (
+                  <button
+                    key={src.id}
+                    type="button"
+                    onClick={() => {
+                      setFailedSourceIds((prev) => prev.filter((id) => id !== src.id));
+                      setActiveSourceId(src.id);
+                    }}
+                    className={`flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'border-[#FF5533] bg-[#FF5533] text-[#09090B]'
+                        : isFailed
+                          ? 'border-red-500/35 bg-red-500/10 text-red-300'
+                          : 'border-white/10 bg-[#1C1A1E] text-zinc-200 hover:border-[#FF5533]/60'
+                    }`}
+                  >
+                    <span>{src.providerName}</span>
+                    <span className={isActive ? 'text-[#09090B]/75' : 'text-zinc-400'}>
+                      · {src.language} · {src.quality}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Language & Season Picker Triggers */}
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => setPickerSheet('language')}
-              className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/10 bg-[#1C1E26] px-3.5 py-2 text-xs font-medium text-zinc-100 hover:border-white/25"
+              className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/10 bg-[#1C1A1E] px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-white/25"
             >
               <span>{activeAudioShort}</span>
               <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
@@ -1264,7 +1456,7 @@ export function MediaWatchView({
               <button
                 type="button"
                 onClick={() => setPickerSheet('season')}
-                className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/10 bg-[#1C1E26] px-3.5 py-2 text-xs font-medium text-zinc-100 hover:border-white/25"
+                className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/10 bg-[#1C1A1E] px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-white/25"
               >
                 <span>Saison {String(selectedSeason).padStart(2, '0')}</span>
                 <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
@@ -1272,11 +1464,11 @@ export function MediaWatchView({
             )}
           </div>
 
-          {/* Horizontal Episode Strip (only when playable sources exist, otherwise clean suggestion notice) */}
+          {/* Horizontal Episode Strip */}
           {!loadingMedia && sources.length === 0 ? (
-            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#16181F] px-4 py-3.5">
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#131214] px-4 py-3.5">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-white">
+                <p className="text-xs font-semibold text-[#F4EFE6]">
                   Fiche catalogue indexée · aucun flux MP4/HLS relié pour le moment
                 </p>
                 <p className="mt-0.5 text-[11px] text-zinc-400">
@@ -1289,7 +1481,7 @@ export function MediaWatchView({
                 type="button"
                 disabled={suggestingMedia || suggestedMedia}
                 onClick={() => void handleSuggestCurrentMedia()}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[#14E3A2] px-4 text-xs font-bold text-[#090A0D] disabled:opacity-70 whitespace-nowrap"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-[#FF5533] px-4 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-70 whitespace-nowrap"
               >
                 {suggestedMedia ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
                 <span>{suggestedMedia ? 'Suggestion envoyée' : 'Suggérer l’ajout'}</span>
@@ -1302,8 +1494,8 @@ export function MediaWatchView({
                 onClick={() => setShowAllEpisodes((prev) => !prev)}
                 className={`flex min-h-[58px] min-w-[68px] shrink-0 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition-colors ${
                   showAllEpisodes
-                    ? 'border-[#14E3A2]/60 bg-[#14E3A2]/15 text-[#14E3A2]'
-                    : 'border-white/10 bg-[#1C1E26] text-zinc-200 hover:border-white/25'
+                    ? 'border-[#FF5533]/60 bg-[#FF5533]/15 text-[#FF6F52]'
+                    : 'border-white/10 bg-[#1C1A1E] text-zinc-200 hover:border-white/25'
                 }`}
               >
                 Tous
@@ -1317,8 +1509,8 @@ export function MediaWatchView({
                     key={`${ep.season}-${ep.number}`}
                     className={`flex min-h-[58px] min-w-[132px] shrink-0 items-center justify-between rounded-xl border transition-colors ${
                       isSelected
-                        ? 'border-[#14E3A2]/70 bg-[#14E3A2]/10 text-white'
-                        : 'border-white/10 bg-[#1C1E26] text-zinc-200 hover:border-white/25'
+                        ? 'border-[#FF5533]/75 bg-[#FF5533]/12 text-[#F4EFE6]'
+                        : 'border-white/10 bg-[#1C1A1E] text-zinc-200 hover:border-white/25'
                     }`}
                   >
                     <button
@@ -1344,7 +1536,7 @@ export function MediaWatchView({
                         type="button"
                         onClick={() => openDownloadDrawer(ep.number)}
                         aria-label={`Télécharger épisode ${String(ep.number).padStart(2, '0')}`}
-                        className="flex min-h-[44px] min-w-[40px] items-center justify-center pr-2 text-[#14E3A2] transition-transform hover:scale-110"
+                        className="flex min-h-[44px] min-w-[40px] items-center justify-center pr-2 text-[#FF6F52] transition-transform hover:scale-110"
                       >
                         <Download className="h-4 w-4" />
                       </button>
@@ -1362,8 +1554,8 @@ export function MediaWatchView({
                   key={`all-${ep.season}-${ep.number}`}
                   className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs ${
                     selectedEpisode === ep.number
-                      ? 'border-[#14E3A2]/70 bg-[#14E3A2]/10 text-white'
-                      : 'border-white/10 bg-[#16181F] text-zinc-300'
+                      ? 'border-[#FF5533]/75 bg-[#FF5533]/12 text-[#F4EFE6]'
+                      : 'border-white/10 bg-[#131214] text-zinc-300'
                   }`}
                 >
                   <button
@@ -1375,7 +1567,7 @@ export function MediaWatchView({
                     className="min-w-0 flex-1 text-left"
                   >
                     <span className="truncate font-medium">
-                      <span className="mr-2 font-mono-nums text-[#14E3A2]">
+                      <span className="mr-2 font-mono-nums text-[#FF6F52]">
                         {String(ep.number).padStart(2, '0')}
                       </span>
                       {ep.title}
@@ -1385,7 +1577,7 @@ export function MediaWatchView({
                     type="button"
                     onClick={() => openDownloadDrawer(ep.number)}
                     aria-label={`Télécharger ${ep.title}`}
-                    className="ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#14E3A2] hover:bg-white/5"
+                    className="ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#FF6F52] hover:bg-white/5"
                   >
                     <Download className="h-3.5 w-3.5" />
                   </button>
@@ -1401,27 +1593,27 @@ export function MediaWatchView({
             <button
               type="button"
               onClick={() => setBottomTab('foryou')}
-              className={`relative pb-3 text-sm font-bold transition-colors ${
-                bottomTab === 'foryou' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+              className={`relative pb-3 font-display text-sm font-bold transition-colors ${
+                bottomTab === 'foryou' ? 'text-[#F4EFE6]' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <span>Pour vous</span>
               {bottomTab === 'foryou' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-white" />
+                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#FF5533]" />
               )}
             </button>
 
             <button
               type="button"
               onClick={() => setBottomTab('comments')}
-              className={`relative flex items-center gap-1.5 pb-3 text-sm font-bold transition-colors ${
-                bottomTab === 'comments' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+              className={`relative flex items-center gap-1.5 pb-3 font-display text-sm font-bold transition-colors ${
+                bottomTab === 'comments' ? 'text-[#F4EFE6]' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <MessageSquare className="h-4 w-4" aria-hidden="true" />
               <span>Commentaires ({comments.length})</span>
               {bottomTab === 'comments' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-white" />
+                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#FF5533]" />
               )}
             </button>
           </div>
@@ -1435,7 +1627,7 @@ export function MediaWatchView({
                   onClick={() => onSelectMedia(rec)}
                   className="group flex flex-col text-left focus-visible:outline-none"
                 >
-                  <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/10 bg-[#16181F]">
+                  <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/10 bg-[#131214] group-hover:border-[#FF5533]/55">
                     <ResilientImage
                       src={rec.poster || rec.backdrop}
                       alt={rec.title}
@@ -1443,11 +1635,11 @@ export function MediaWatchView({
                       className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
-                    <span className="absolute top-0 right-0 rounded-bl-lg bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-100">
+                    <span className="absolute top-0 right-0 rounded-bl-lg border-b border-l border-white/10 bg-[#09090B]/85 px-1.5 py-0.5 text-[10px] font-semibold text-[#F4EFE6] font-mono-nums">
                       {getRecLanguageLabel(rec)}
                     </span>
                   </div>
-                  <span className="mt-1.5 line-clamp-1 text-xs font-medium text-zinc-200 group-hover:text-[#14E3A2]">
+                  <span className="mt-1.5 line-clamp-1 font-display text-xs font-medium text-[#F4EFE6] group-hover:text-[#FF6F52]">
                     {rec.title}
                   </span>
                 </button>
@@ -1455,14 +1647,14 @@ export function MediaWatchView({
             </div>
           ) : (
             <div className="mt-5 space-y-5">
-              <form onSubmit={handlePostComment} className="space-y-3 rounded-xl border border-white/10 bg-[#16181F] p-4">
+              <form onSubmit={handlePostComment} className="space-y-3 rounded-xl border border-white/10 bg-[#131214] p-4">
                 {!user && (
                   <input
                     type="text"
                     value={guestAuthor}
                     onChange={(e) => setGuestAuthor(e.target.value)}
                     placeholder="Votre pseudo (optionnel — Invité KORA)"
-                    className="w-full rounded-lg border border-white/15 bg-[#0D0E12] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#14E3A2] focus:outline-none"
+                    className="w-full rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
                   />
                 )}
                 <div className="flex gap-2">
@@ -1473,12 +1665,12 @@ export function MediaWatchView({
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     placeholder="Partagez votre avis sur ce titre..."
-                    className="flex-1 rounded-lg border border-white/15 bg-[#0D0E12] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-[#14E3A2] focus:outline-none"
+                    className="flex-1 rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={postingComment}
-                    className="flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#14E3A2] px-4 py-2.5 text-xs font-bold text-[#090A0D] disabled:opacity-50 whitespace-nowrap"
+                    className="flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#FF5533] px-4 py-2.5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-50 whitespace-nowrap"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>Publier</span>
@@ -1487,15 +1679,15 @@ export function MediaWatchView({
               </form>
 
               {comments.length === 0 ? (
-                <div className="rounded-xl border border-white/10 bg-[#16181F] p-8 text-center text-xs text-zinc-400">
+                <div className="rounded-xl border border-white/10 bg-[#131214] p-8 text-center text-xs text-zinc-400">
                   Soyez le premier à laisser un commentaire sur {media.title}.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {comments.map((c) => (
-                    <div key={c.id} className="rounded-xl border border-white/10 bg-[#16181F] p-4">
+                    <div key={c.id} className="rounded-xl border border-white/10 bg-[#131214] p-4">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#14E3A2]">{c.authorName}</span>
+                        <span className="font-semibold text-[#FF6F52]">{c.authorName}</span>
                         <span className="font-mono-nums text-zinc-500">
                           {new Date(c.createdAt).toLocaleDateString('fr-FR')}
                         </span>
@@ -1510,13 +1702,13 @@ export function MediaWatchView({
         </div>
       </div>
 
-      {/* Floating Mint-Green Download CTA anchored cleanly at bottom (matching video 00:09 - 00:25) */}
+      {/* Floating Download CTA */}
       {downloadableSource && !showDownloadModal && !pickerSheet && (
         <div className="pointer-events-none fixed inset-x-0 bottom-16 z-20 flex justify-center px-4 md:bottom-6">
           <button
             type="button"
             onClick={() => openDownloadDrawer(selectedEpisode)}
-            className="pointer-events-auto flex min-h-[48px] items-center gap-2 rounded-full bg-[#14E3A2] px-7 py-3 text-sm font-bold text-[#090A0D] shadow-[0_10px_32px_rgba(20,227,162,0.35)] transition-transform active:scale-95 hover:opacity-95"
+            className="pointer-events-auto flex min-h-[48px] items-center gap-2 rounded-full bg-[#FF5533] px-7 py-3 text-sm font-bold text-[#09090B] shadow-[0_10px_32px_rgba(255,85,51,0.35)] transition-transform active:scale-95 hover:bg-[#FF6B4D]"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>Télécharger</span>
@@ -1524,7 +1716,7 @@ export function MediaWatchView({
         </div>
       )}
 
-      {/* Language & Season Bottom Sheet Pickers (matching frames 00:05 - 00:07) */}
+      {/* Language & Season Bottom Sheet Pickers */}
       {pickerSheet && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4"
@@ -1533,12 +1725,12 @@ export function MediaWatchView({
           onClick={() => setPickerSheet(null)}
         >
           <div
-            className="w-full max-w-lg rounded-t-3xl border border-white/10 bg-[#14161B] p-5 sm:rounded-2xl"
+            className="w-full max-w-lg rounded-t-3xl border border-white/10 bg-[#131214] p-5 sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-700 sm:hidden" />
             <div className="flex items-center justify-between pb-3">
-              <h3 className="text-base font-bold text-white">
+              <h3 className="font-display text-base font-bold text-[#F4EFE6]">
                 {pickerSheet === 'language'
                   ? 'Sélectionnez la langue'
                   : `${seasonsList.length} saison${seasonsList.length > 1 ? 's' : ''}`}
@@ -1547,7 +1739,7 @@ export function MediaWatchView({
                 type="button"
                 onClick={() => setPickerSheet(null)}
                 aria-label="Fermer"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-[#F4EFE6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1567,8 +1759,8 @@ export function MediaWatchView({
                         }}
                         className={`flex min-h-[48px] w-full items-center justify-center rounded-xl px-4 text-sm font-medium transition-colors ${
                           active
-                            ? 'border border-[#14E3A2]/50 bg-[#102E28] text-[#14E3A2]'
-                            : 'bg-[#1E2028] text-zinc-200 hover:bg-[#262933]'
+                            ? 'border border-[#FF5533]/60 bg-[#FF5533]/15 text-[#FF6F52]'
+                            : 'bg-[#1C1A1E] text-zinc-200 hover:bg-[#262329]'
                         }`}
                       >
                         {opt.fullLabel}
@@ -1588,8 +1780,8 @@ export function MediaWatchView({
                         }}
                         className={`flex min-h-[48px] w-full items-center justify-center rounded-xl px-4 text-sm font-medium transition-colors ${
                           active
-                            ? 'border border-[#14E3A2]/50 bg-[#102E28] text-[#14E3A2]'
-                            : 'bg-[#1E2028] text-zinc-200 hover:bg-[#262933]'
+                            ? 'border border-[#FF5533]/60 bg-[#FF5533]/15 text-[#FF6F52]'
+                            : 'bg-[#1C1A1E] text-zinc-200 hover:bg-[#262329]'
                         }`}
                       >
                         Saison {String(s).padStart(2, '0')}
@@ -1601,7 +1793,7 @@ export function MediaWatchView({
         </div>
       )}
 
-      {/* In-App KORA Download Drawer (matching frames 00:00 - 00:08, Zero External Redirect) */}
+      {/* In-App KORA Download Drawer */}
       {showDownloadModal && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
@@ -1609,11 +1801,11 @@ export function MediaWatchView({
           aria-modal="true"
           aria-label="Télécharger sur KORA"
         >
-          <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#14161B] sm:rounded-2xl">
+          <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#131214] sm:rounded-2xl">
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-zinc-700 sm:hidden" />
 
             <div className="flex items-center justify-between px-5 pt-4 pb-2">
-              <h2 className="text-lg font-bold text-white">Télécharger</h2>
+              <h2 className="font-display text-lg font-bold text-[#F4EFE6]">Télécharger</h2>
               <button
                 type="button"
                 onClick={() => {
@@ -1624,18 +1816,17 @@ export function MediaWatchView({
                   setShowDownloadModal(false);
                 }}
                 aria-label="Fermer le panneau de téléchargement"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-[#F4EFE6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-4 kora-scroll">
-              {/* Ressources attribution + Language/Season dropdown triggers */}
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
                   <div>
-                    <span className="font-semibold text-white">Ressources</span>
+                    <span className="font-semibold text-[#F4EFE6]">Ressources</span>
                     <span> · {activeSource?.providerName || 'Serveur direct KORA'}</span>
                   </div>
                   <button
@@ -1645,10 +1836,10 @@ export function MediaWatchView({
                       setWifiOnly(next);
                       setWifiOnlyMode(next);
                     }}
-                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                       wifiOnly
-                        ? 'border-[#14E3A2]/50 bg-[#14E3A2]/15 text-[#14E3A2]'
-                        : 'border-white/10 bg-[#1E2028] text-zinc-300'
+                        ? 'border-[#FF5533]/50 bg-[#FF5533]/15 text-[#FF6F52]'
+                        : 'border-white/10 bg-[#1C1A1E] text-zinc-300'
                     }`}
                   >
                     <Wifi className="h-3 w-3" />
@@ -1660,7 +1851,7 @@ export function MediaWatchView({
                   <button
                     type="button"
                     onClick={() => setPickerSheet('language')}
-                    className="flex min-h-[40px] items-center gap-2 rounded-lg bg-[#1E2028] px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-[#272A35]"
+                    className="flex min-h-[40px] items-center gap-2 rounded-lg bg-[#1C1A1E] px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#262329]"
                   >
                     <span>{activeAudioShort}</span>
                     <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
@@ -1670,7 +1861,7 @@ export function MediaWatchView({
                     <button
                       type="button"
                       onClick={() => setPickerSheet('season')}
-                      className="flex min-h-[40px] items-center gap-2 rounded-lg bg-[#1E2028] px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-[#272A35]"
+                      className="flex min-h-[40px] items-center gap-2 rounded-lg bg-[#1C1A1E] px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#262329]"
                     >
                       <span>Saison {String(selectedSeason).padStart(2, '0')}</span>
                       <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
@@ -1679,7 +1870,7 @@ export function MediaWatchView({
                 </div>
               </div>
 
-              {/* Quality Chips (480P / 720P / 1080P / HD) */}
+              {/* Quality Chips */}
               <div className="grid grid-cols-4 gap-2">
                 {availableQualities.slice(0, 4).map((q) => {
                   const active = selectedDownloadQuality.toLowerCase() === q.toLowerCase();
@@ -1690,8 +1881,8 @@ export function MediaWatchView({
                       onClick={() => setSelectedDownloadQuality(q)}
                       className={`min-h-[42px] rounded-lg border px-2 py-2 text-xs font-semibold font-mono-nums transition-colors ${
                         active
-                          ? 'border-[#14E3A2] bg-[#14E3A2]/10 text-[#14E3A2]'
-                          : 'border-white/10 bg-[#1E2028] text-zinc-300 hover:border-white/25'
+                          ? 'border-[#FF5533] bg-[#FF5533]/15 text-[#FF6F52]'
+                          : 'border-white/10 bg-[#1C1A1E] text-zinc-300 hover:border-white/25'
                       }`}
                     >
                       {q.toUpperCase()}
@@ -1700,7 +1891,7 @@ export function MediaWatchView({
                 })}
               </div>
 
-              {/* Episode Range Tabs when season has > 15 episodes (e.g., 1-25 | 26-50) */}
+              {/* Episode Range Tabs */}
               {seasonEpisodes.length > 15 && (
                 <div className="no-scrollbar flex items-center gap-4 overflow-x-auto border-b border-white/10 pb-2 text-xs font-semibold font-mono-nums">
                   {Array.from({ length: Math.ceil(seasonEpisodes.length / 25) }, (_, idx) => {
@@ -1713,7 +1904,7 @@ export function MediaWatchView({
                         type="button"
                         onClick={() => setDownloadRangeIndex(idx)}
                         className={`shrink-0 transition-colors ${
-                          active ? 'text-[#14E3A2]' : 'text-zinc-400 hover:text-zinc-200'
+                          active ? 'text-[#FF6F52]' : 'text-zinc-400 hover:text-zinc-200'
                         }`}
                       >
                         {start}-{end}
@@ -1723,7 +1914,7 @@ export function MediaWatchView({
                 </div>
               )}
 
-              {/* Vertical Episode Checklist matching frames 00:00 - 00:03 */}
+              {/* Vertical Episode Checklist */}
               <div className="max-h-64 space-y-1 overflow-y-auto pr-1 kora-scroll">
                 {(seasonEpisodes.length > 15
                   ? seasonEpisodes.slice(downloadRangeIndex * 25, (downloadRangeIndex + 1) * 25)
@@ -1753,14 +1944,14 @@ export function MediaWatchView({
                     >
                       <span className="shrink-0">
                         {isCurrentlyDownloading ? (
-                          <Loader2 className="h-5 w-5 animate-spin text-[#14E3A2]" />
+                          <Loader2 className="h-5 w-5 animate-spin text-[#FF6F52]" />
                         ) : isDone ? (
-                          <CheckCircle2 className="h-5 w-5 text-[#14E3A2]" />
+                          <CheckCircle2 className="h-5 w-5 text-emerald-400" />
                         ) : (
                           <span
                             className={`flex h-5 w-5 items-center justify-center rounded-full border transition-colors ${
                               checked
-                                ? 'border-[#14E3A2] bg-[#14E3A2] text-[#090A0D]'
+                                ? 'border-[#FF5533] bg-[#FF5533] text-[#09090B]'
                                 : 'border-zinc-500 bg-transparent text-transparent'
                             }`}
                           >
@@ -1770,14 +1961,14 @@ export function MediaWatchView({
                       </span>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 text-sm font-bold text-white font-mono-nums">
+                        <div className="flex items-center gap-2 text-sm font-bold text-[#F4EFE6] font-mono-nums">
                           <span>
                             {media.category === 'movies'
                               ? media.title
                               : `S${String(ep.season).padStart(2, '0')} E${String(ep.number).padStart(2, '0')}`}
                           </span>
                           {storedPaused && (
-                            <span className="text-[11px] font-semibold text-amber-300">
+                            <span className="text-[11px] font-semibold text-[#F5A623]">
                               En pause ({storedPaused.sizeMb ?? 0} Mo)
                             </span>
                           )}
@@ -1793,8 +1984,8 @@ export function MediaWatchView({
 
               {/* Live Chunked IndexedDB Transfer Progress */}
               {downloadingEp !== null && (
-                <div className="rounded-xl border border-[#14E3A2]/35 bg-[#14E3A2]/10 p-3.5">
-                  <div className="flex items-center justify-between text-xs font-medium text-[#A9F6DB]">
+                <div className="rounded-xl border border-[#FF5533]/35 bg-[#FF5533]/10 p-3.5">
+                  <div className="flex items-center justify-between text-xs font-medium text-[#F4EFE6]">
                     <span>
                       Mise en cache S{String(selectedSeason).padStart(2, '0')}E
                       {String(downloadingEp).padStart(2, '0')} (blocs 4 Mo)...
@@ -1807,7 +1998,7 @@ export function MediaWatchView({
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/40">
                     <div
-                      className="h-full bg-[#14E3A2] transition-all"
+                      className="h-full bg-[#FF5533] transition-all"
                       style={{ width: `${downloadProgress.percent ?? 25}%` }}
                     />
                   </div>
@@ -1822,7 +2013,7 @@ export function MediaWatchView({
             </div>
 
             {/* Bottom Sheet Action Row */}
-            <div className="space-y-2.5 border-t border-white/10 bg-[#101216] px-5 py-4">
+            <div className="space-y-2.5 border-t border-white/10 bg-[#09090B] px-5 py-4">
               {downloadingEp !== null ? (
                 <button
                   type="button"
@@ -1832,7 +2023,7 @@ export function MediaWatchView({
                       void koraDownloadEngine.pauseOfflineDownload(activeDownloadId);
                     }
                   }}
-                  className="w-full min-h-[46px] rounded-full border border-amber-400/50 bg-amber-400/15 py-2.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/25"
+                  className="w-full min-h-[46px] rounded-lg border border-[#F5A623]/50 bg-[#F5A623]/15 py-2.5 text-xs font-semibold text-[#F5A623] hover:bg-[#F5A623]/25"
                 >
                   Mettre en pause (reprise possible)
                 </button>
@@ -1849,12 +2040,12 @@ export function MediaWatchView({
                             setSelectedDownloadEpisodes(seasonEpisodes.map((e) => e.number));
                           }
                         }}
-                        className="flex min-h-[36px] items-center gap-2 text-xs font-semibold text-zinc-100 whitespace-nowrap"
+                        className="flex min-h-[36px] items-center gap-2 text-xs font-semibold text-[#F4EFE6] whitespace-nowrap"
                       >
                         <span
                           className={`flex h-4 w-4 items-center justify-center rounded-full border ${
                             selectedDownloadEpisodes.length === seasonEpisodes.length
-                              ? 'border-[#14E3A2] bg-[#14E3A2] text-[#090A0D]'
+                              ? 'border-[#FF5533] bg-[#FF5533] text-[#09090B]'
                               : 'border-zinc-500 text-transparent'
                           }`}
                         >
@@ -1871,7 +2062,7 @@ export function MediaWatchView({
                       type="button"
                       disabled={selectedDownloadEpisodes.length === 0}
                       onClick={() => void handleStartOfflineBatchDownload()}
-                      className="flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-[#14E3A2] px-4 py-2.5 text-xs font-bold text-[#090A0D] transition-opacity hover:opacity-95 disabled:opacity-40 whitespace-nowrap"
+                      className="flex min-h-[46px] items-center justify-center gap-2 rounded-lg bg-[#FF5533] px-4 py-2.5 text-xs font-bold text-[#09090B] transition-colors hover:bg-[#FF6B4D] disabled:opacity-40 whitespace-nowrap"
                     >
                       <Download className="h-4 w-4" />
                       <span>Hors connexion KORA ({selectedDownloadEpisodes.length})</span>
@@ -1881,9 +2072,9 @@ export function MediaWatchView({
                       type="button"
                       disabled={selectedDownloadEpisodes.length === 0}
                       onClick={() => void handleDirectDeviceDownload()}
-                      className="flex min-h-[46px] items-center justify-center gap-2 rounded-full border border-white/15 bg-[#1E2028] px-4 py-2.5 text-xs font-semibold text-zinc-100 transition-colors hover:border-[#14E3A2] disabled:opacity-40 whitespace-nowrap"
+                      className="flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#1C1A1E] px-4 py-2.5 text-xs font-semibold text-[#F4EFE6] transition-colors hover:border-[#FF5533] disabled:opacity-40 whitespace-nowrap"
                     >
-                      <Download className="h-4 w-4 text-[#14E3A2]" />
+                      <Download className="h-4 w-4 text-[#FF6F52]" />
                       <span>MP4 direct appareil</span>
                     </button>
                   </div>

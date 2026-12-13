@@ -1,5 +1,5 @@
-import { Film } from 'lucide-react';
-import { useState } from 'react';
+import { Clapperboard } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 interface ResilientImageProps {
   src: string;
@@ -11,15 +11,21 @@ interface ResilientImageProps {
 export function ResilientImage({ src, alt, className = '', fallbackTitle }: ResilientImageProps) {
   const [failed, setFailed] = useState(!src);
 
+  useEffect(() => {
+    setFailed(!src);
+  }, [src]);
+
   if (failed || !src) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#18181F] via-[#121217] to-[#1F150A] p-4 text-center ${className}`}
+        className={`relative flex flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#1B191E] via-[#121114] to-[#261411] p-4 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
-        <Film className="mb-2 h-7 w-7 text-amber-500/70" aria-hidden="true" />
-        <span className="line-clamp-2 text-xs font-medium text-zinc-300">{fallbackTitle || alt}</span>
+        <Clapperboard className="mb-2 h-6 w-6 text-[#FF5533]/80" aria-hidden="true" />
+        <span className="line-clamp-2 font-display text-xs font-semibold text-[#F4EFE6]/90">
+          {fallbackTitle || alt}
+        </span>
       </div>
     );
   }

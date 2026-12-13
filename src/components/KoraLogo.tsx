@@ -1,14 +1,19 @@
+import { useId } from 'react';
+
 interface KoraLogoProps {
   size?: number;
   className?: string;
 }
 
 /**
- * Emblème KORA : triangle de lecture cinématographique avec flèche de téléchargement
- * intégrée dans un dégradé bleu-sarcelle vers vert menthe (#1B7FFF -> #14E3A2).
+ * Emblème KORA : monogramme architectural « K » sculpté dans un cadre d'objectif cinéma
+ * (Obsidienne #131214, Ivoire #F4EFE6 et Vermillon Cinéma #FF5533).
  */
 export function KoraLogo({ size = 34, className = '' }: KoraLogoProps) {
-  const gradId = `kora-logo-grad-${size}`;
+  const uid = useId();
+  const beamId = `kora-beam-${uid}`;
+  const frameId = `kora-frame-${uid}`;
+
   return (
     <svg
       width={size}
@@ -20,33 +25,41 @@ export function KoraLogo({ size = 34, className = '' }: KoraLogoProps) {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={gradId} x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#1B7FFF" />
-          <stop offset="48%" stopColor="#12D6B8" />
-          <stop offset="100%" stopColor="#3DF59E" />
+        <linearGradient id={beamId} x1="22" y1="12" x2="54" y2="52" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF7A45" />
+          <stop offset="55%" stopColor="#FF5533" />
+          <stop offset="100%" stopColor="#D9381E" />
+        </linearGradient>
+        <linearGradient id={frameId} x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#262329" />
+          <stop offset="100%" stopColor="#121114" />
         </linearGradient>
       </defs>
 
-      {/* Play triangle silhouette with smooth rounded corners */}
-      <path
-        d="M15 11.8C15 8.5 18.6 6.4 21.5 8.1L54.2 26.8C57.1 28.5 57.1 32.7 54.2 34.4L21.5 53.1C18.6 54.8 15 52.7 15 49.4V11.8Z"
-        fill={`url(#${gradId})`}
+      {/* Architectural cinema gate housing */}
+      <rect
+        x="3"
+        y="3"
+        width="58"
+        height="58"
+        rx="14"
+        fill={`url(#${frameId})`}
+        stroke="rgba(244, 239, 230, 0.16)"
+        strokeWidth="2"
       />
 
-      {/* Filmstrip notches along left spine */}
-      <rect x="7" y="13" width="4.5" height="6" rx="1.5" fill="#1B7FFF" opacity="0.85" />
-      <rect x="7" y="23" width="4.5" height="6" rx="1.5" fill="#15B4D8" opacity="0.9" />
-      <rect x="7" y="33" width="4.5" height="6" rx="1.5" fill="#12D6B8" opacity="0.9" />
-      <rect x="7" y="43" width="4.5" height="6" rx="1.5" fill="#14E3A2" opacity="0.95" />
+      {/* Precision projection corner marks */}
+      <path d="M10 15V10H15" stroke="rgba(244, 239, 230, 0.28)" strokeWidth="2" strokeLinecap="square" />
+      <path d="M54 49V54H49" stroke="rgba(255, 85, 51, 0.5)" strokeWidth="2" strokeLinecap="square" />
 
-      {/* Crisp downward download arrow carved inside the play triangle */}
-      <path
-        d="M31.5 21.5V34.2M31.5 34.2L26.2 28.9M31.5 34.2L36.8 28.9M24.5 39H38.5"
-        stroke="#090A0D"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      {/* Sculpted Ivory vertical pillar */}
+      <path d="M17 15H25.5V49H17V15Z" fill="#F4EFE6" />
+
+      {/* Vermilion angular aperture chevrons forming the K */}
+      <path d="M47.5 15L32.2 32L47.5 49H36.8L22.5 32L36.8 15H47.5Z" fill={`url(#${beamId})`} />
+
+      {/* Amber lens focal point */}
+      <circle cx="46" cy="17.5" r="3" fill="#F5A623" />
     </svg>
   );
 }

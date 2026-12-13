@@ -21,6 +21,7 @@ import type { MovieBoxMirrorStatus, ProviderAdapterFamily } from '../lib/adapter
 import { koraApi } from '../lib/api';
 import type {
   ApiKeyStatus,
+  FailoverStatusSnapshot,
   MediaSuggestionRequest,
   PlayerAdapter,
   ProviderCategory,
@@ -91,6 +92,8 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [verifyingAll, setVerifyingAll] = useState(false);
+  const [activatingAll, setActivatingAll] = useState(false);
+  const [failoverStatus, setFailoverStatus] = useState<FailoverStatusSnapshot | null>(null);
   const [verifyReport, setVerifyReport] = useState<{
     checkedAt: string;
     summary: {
@@ -138,11 +141,12 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
     }
     setLoading(true);
     try {
-      const [data, adapterRes, registryRes, requestsRes] = await Promise.all([
+      const [data, adapterRes, registryRes, requestsRes, failoverRes] = await Promise.all([
         koraApi.getAdminOverview(),
         koraApi.getAdapters().catch(() => ({ adapters: [] })),
         koraApi.getResearchRegistry().catch(() => null),
         koraApi.getAdminRequests().catch(() => ({ requests: [] })),
+        koraApi.getFailoverStatus().catch(() => null),
       ]);
       setProviders(data.providers);
       setPlayers(data.players);
@@ -152,6 +156,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
       setAdapters(adapterRes.adapters);
       setResearchRegistry(registryRes);
       setRequests(requestsRes.requests ?? []);
+      setFailoverStatus(failoverRes);
       const mbFamily = adapterRes.adapters.find((a) => a.id === 'moviebox');
       if (mbFamily) {
         try {
@@ -195,16 +200,18 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
   if (!user || user.role !== 'admin') {
     return (
       <section className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-8">
-        <div className="rounded-2xl border border-white/10 bg-[#16181F] p-8 sm:p-12">
-          <ShieldCheck className="mx-auto h-10 w-10 text-[#14E3A2]" aria-hidden="true" />
-          <h1 className="mt-4 text-2xl font-bold text-white">Console d’Administration KORA</h1>
+        <div className="rounded-2xl border border-white/10 bg-[#131214] p-8 sm:p-12">
+          <ShieldCheck className="mx-auto h-10 w-10 text-[#FF6F52]" aria-hidden="true" />
+          <h1 className="mt-4 font-display text-2xl font-bold text-[#F4EFE6]">
+            Console d’Administration KORA
+          </h1>
           <p className="mt-2 text-sm text-zinc-400">
             Connectez-vous avec un compte administrateur pour gérer les fournisseurs modulaires, les lecteurs vidéo, la conformité des licences et les clés API TMDB / OpenSubtitles.
           </p>
           <button
             type="button"
             onClick={onRequireAdminAuth}
-            className="mt-6 rounded-full bg-[#14E3A2] px-6 py-2.5 text-sm font-bold text-[#090A0D]"
+            className="mt-6 rounded-lg bg-[#FF5533] px-6 py-2.5 text-sm font-bold text-[#09090B] hover:bg-[#FF6B4D]"
           >
             Accès Administrateur
           </button>
@@ -479,7 +486,9 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
         <div>
-          <h1 className="text-2xl font-bold text-white sm:text-3xl">Administration Modulaire KORA</h1>
+          <h1 className="font-display text-2xl font-bold text-[#F4EFE6] sm:text-3xl">
+            Administration Modulaire KORA
+          </h1>
           <p className="mt-1 text-sm text-zinc-400">
             Gestion des fournisseurs, extensions, lecteurs vidéo, conformité des licences et clés API serveur.
           </p>
@@ -488,15 +497,45 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={async () => {
+              setActivatingAll(true);
+              setFeedback(null);
+              try {
+                const res = await koraApi.activateAllProviders();
+                setProviders(res.providers);
+                setPlayers(res.players);
+                setFailoverStatus(res.failover);
+                setFeedback({
+                  type: 'ok',
+                  text: `Tous les fournisseurs compatibles activés (${res.providers.filter((p) => p.enabled).length} actifs, ${res.wiredResearchCount} connecteurs vérifiés synchronisés).`,
+                });
+              } catch (err) {
+                setFeedback({
+                  type: 'err',
+                  text: err instanceof Error ? err.message : 'Activation globale impossible.',
+                });
+              } finally {
+                setActivatingAll(false);
+              }
+            }}
+            disabled={activatingAll || loading}
+            className="flex items-center gap-1.5 rounded-lg bg-[#FF5533] px-3.5 py-2 text-xs font-bold text-[#09090B] transition-colors hover:bg-[#FF6B4D] disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>{activatingAll ? 'Activation...' : 'Activer tous les fournisseurs'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleVerifyAllSources}
             disabled={verifyingAll || loading}
-            className="flex items-center gap-1.5 rounded-xl border border-[#14E3A2]/40 bg-[#14E3A2]/10 px-3.5 py-2 text-xs font-semibold text-[#14E3A2] transition-colors hover:bg-[#14E3A2]/20 disabled:opacity-50 whitespace-nowrap"
+            className="flex items-center gap-1.5 rounded-lg border border-[#FF5533]/45 bg-[#FF5533]/10 px-3.5 py-2 text-xs font-semibold text-[#FF6F52] transition-colors hover:bg-[#FF5533]/20 disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${verifyingAll ? 'animate-spin' : ''}`} />
             <span>{verifyingAll ? 'Vérification...' : 'Vérifier toutes les sources'}</span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-[#16181F] p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-[#131214] p-1">
             {[
               { id: 'providers', label: `Fournisseurs (${providers.length})`, icon: Layers },
               {
@@ -518,8 +557,8 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                   onClick={() => setActiveTab(tab.id as typeof activeTab)}
                   className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     activeTab === tab.id
-                      ? 'bg-[#14E3A2] text-[#090A0D]'
-                      : 'text-zinc-300 hover:text-white'
+                      ? 'bg-[#FF5533] text-[#09090B]'
+                      : 'text-zinc-300 hover:text-[#F4EFE6]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -533,25 +572,25 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
 
       {verifyReport && (
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-white/10 bg-[#121217] p-3.5">
+          <div className="rounded-xl border border-white/10 bg-[#131214] p-3.5">
             <div className="text-[11px] text-zinc-400">Fournisseurs en ligne</div>
             <div className="mt-1 font-mono-nums text-lg font-bold text-emerald-400">
               {verifyReport.summary.providersOnline} / {verifyReport.summary.providersTotal}
             </div>
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#121217] p-3.5">
+          <div className="rounded-xl border border-white/10 bg-[#131214] p-3.5">
             <div className="text-[11px] text-zinc-400">Lecteurs joignables</div>
-            <div className="mt-1 font-mono-nums text-lg font-bold text-amber-300">
+            <div className="mt-1 font-mono-nums text-lg font-bold text-[#F5A623]">
               {verifyReport.summary.playersReachable} / {verifyReport.summary.playersTotal}
             </div>
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#121217] p-3.5">
-            <div className="text-[11px] text-zinc-400">Sous-titres & Sources actives</div>
-            <div className="mt-1 font-mono-nums text-lg font-bold text-zinc-200">
+          <div className="rounded-xl border border-white/10 bg-[#131214] p-3.5">
+            <div className="text-[11px] text-zinc-400">Sous-titres &amp; Sources actives</div>
+            <div className="mt-1 font-mono-nums text-lg font-bold text-[#F4EFE6]">
               {providers.filter((p) => p.enabled).length} actives
             </div>
           </div>
-          <div className="rounded-xl border border-white/10 bg-[#121217] p-3.5">
+          <div className="rounded-xl border border-white/10 bg-[#131214] p-3.5">
             <div className="text-[11px] text-zinc-400">Flux HLS/MP4 jouables</div>
             <div className="mt-1 font-mono-nums text-lg font-bold text-emerald-400">
               {verifyReport.summary.streamsOnline} / {verifyReport.summary.streamsTotal}
@@ -580,15 +619,101 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
       {loading ? (
         <div className="mt-8 grid gap-4">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-16 animate-pulse rounded-xl bg-[#121217]" />
+            <div key={i} className="h-16 animate-pulse rounded-xl bg-[#131214]" />
           ))}
         </div>
       ) : activeTab === 'providers' ? (
         <div className="mt-6 space-y-6">
+          {/* Automatic Provider Failover Chains */}
+          {failoverStatus && (
+            <div className="rounded-xl border border-[#FF5533]/25 bg-[#131214] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div>
+                  <h2 className="font-display text-sm font-bold text-[#F4EFE6]">
+                    Basculeur Automatique entre Fournisseurs
+                  </h2>
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    Bascule instantanément sur le fournisseur de secours en cas de latence, quota ou erreur HTTP, tout en donnant la priorité à la VF.
+                  </p>
+                </div>
+                {failoverStatus.lastSwitch && (
+                  <span className="text-[11px] text-[#F5A623] font-mono-nums">
+                    Dernière bascule : {failoverStatus.lastSwitch.fromProvider} → {failoverStatus.lastSwitch.toProvider}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {failoverStatus.domains.map((chain) => (
+                  <div key={chain.domain} className="rounded-xl border border-white/10 bg-[#09090B] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#F4EFE6]">{chain.label}</span>
+                      <span className="text-[11px] font-semibold text-[#FF6F52]">
+                        Actif : {chain.activeProviderName}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 space-y-1.5">
+                      {chain.providers.map((prov, idx) => (
+                        <div
+                          key={prov.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-white/5 bg-[#131214] px-2.5 py-1.5 text-[11px]"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-mono-nums text-zinc-500 mr-1.5">#{idx + 1}</span>
+                            <span className="truncate font-medium text-zinc-200">{prov.name}</span>
+                            {prov.latencyMs !== null && (
+                              <span className="ml-1.5 font-mono-nums text-zinc-400">({prov.latencyMs} ms)</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={
+                                prov.status === 'online'
+                                  ? 'text-emerald-400'
+                                  : prov.status === 'cooldown'
+                                    ? 'text-red-400'
+                                    : 'text-[#F5A623]'
+                              }
+                            >
+                              {prov.status === 'online' ? 'OK' : prov.status === 'cooldown' ? 'Secours' : 'Dégradé'}
+                            </span>
+                            {idx > 0 && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const res = await koraApi.setFailoverPreference(chain.domain, prov.id);
+                                    setFailoverStatus(res.failover);
+                                    setFeedback({
+                                      type: 'ok',
+                                      text: `${prov.name} défini comme fournisseur principal pour « ${chain.label} ».`,
+                                    });
+                                  } catch (err) {
+                                    setFeedback({
+                                      type: 'err',
+                                      text: err instanceof Error ? err.message : 'Erreur de priorité.',
+                                    });
+                                  }
+                                }}
+                                className="rounded border border-white/15 bg-[#1C1A1E] px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200 hover:border-[#FF5533] hover:text-[#FF6F52]"
+                              >
+                                Prioriser
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Add Modular Provider Form */}
           <form
             onSubmit={handleAddProvider}
-            className="grid gap-3 rounded-xl border border-white/10 bg-[#121217] p-5 md:grid-cols-6"
+            className="grid gap-3 rounded-xl border border-white/10 bg-[#131214] p-5 md:grid-cols-6"
           >
             <input
               type="text"
@@ -596,7 +721,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               value={newProvName}
               onChange={(e) => setNewProvName(e.target.value)}
               placeholder="Nom du connecteur"
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
             />
             <input
               type="url"
@@ -604,12 +729,12 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               value={newProvUrl}
               onChange={(e) => setNewProvUrl(e.target.value)}
               placeholder="https://adresse-fournisseur..."
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none md:col-span-2"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none md:col-span-2"
             />
             <select
               value={newProvCat}
               onChange={(e) => setNewProvCat(e.target.value as ProviderCategory)}
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] focus:border-[#FF5533] focus:outline-none"
             >
               {ALL_CATEGORIES.filter((c) => c !== 'Toutes').map((cat) => (
                 <option key={cat} value={cat}>
@@ -622,7 +747,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               value={newProvLicense}
               onChange={(e) => setNewProvLicense(e.target.value)}
               placeholder="Référence de licence"
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
             />
             <div className="flex items-center justify-between gap-2">
               <label className="flex items-center gap-1.5 text-xs text-zinc-300">
@@ -630,13 +755,13 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                   type="checkbox"
                   checked={newProvAuthorized}
                   onChange={(e) => setNewProvAuthorized(e.target.checked)}
-                  className="accent-amber-500"
+                  className="accent-[#FF5533]"
                 />
                 <span>Autorisé</span>
               </label>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 rounded-lg bg-[#14E3A2] px-3.5 py-2 text-xs font-bold text-[#090A0D] whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#FF5533] px-3.5 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] whitespace-nowrap"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Ajouter</span>
@@ -653,8 +778,8 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                 onClick={() => setCategoryFilter(cat)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   categoryFilter === cat
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                    : 'border border-white/10 bg-[#121217] text-zinc-400 hover:text-zinc-200'
+                    ? 'border border-[#FF5533]/50 bg-[#FF5533]/15 text-[#FF6F52]'
+                    : 'border border-white/10 bg-[#131214] text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {cat}
@@ -663,7 +788,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
           </div>
 
           {/* Providers Table */}
-          <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#121217]">
+          <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#131214]">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-white/10 text-zinc-400">
                 <tr>
@@ -679,7 +804,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                 {filteredProviders.map((p) => (
                   <tr key={p.id} className="hover:bg-white/[0.02]">
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-zinc-100">{p.name}</div>
+                      <div className="font-semibold text-[#F4EFE6]">{p.name}</div>
                       <div className="mt-0.5 max-w-xs truncate text-zinc-400">{p.licenseNote}</div>
                     </td>
                     <td className="px-4 py-3 text-zinc-300">{p.categories.join(' · ')}</td>
@@ -689,7 +814,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                         <span
                           className={
                             p.authorizationStatus === 'requires_authorization'
-                              ? 'text-amber-400'
+                              ? 'text-[#F5A623]'
                               : 'text-emerald-400'
                           }
                         >
@@ -702,7 +827,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                             p.healthStatus === 'online'
                               ? 'text-emerald-400'
                               : p.healthStatus === 'degraded'
-                                ? 'text-amber-300'
+                                ? 'text-[#F5A623]'
                                 : p.healthStatus === 'offline'
                                   ? 'text-red-400'
                                   : 'text-zinc-500'
@@ -728,14 +853,14 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                           onClick={() => handleRefreshProvider(p.id)}
                           disabled={refreshingId === p.id}
                           title="Actualiser l’état"
-                          className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-zinc-300 hover:text-amber-300"
+                          className="rounded-lg border border-white/15 bg-[#1C1A1E] p-1.5 text-zinc-300 hover:text-[#FF6F52]"
                         >
                           <RefreshCw className={`h-3.5 w-3.5 ${refreshingId === p.id ? 'animate-spin' : ''}`} />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleAuthorizeProvider(p)}
-                          className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-400/50 whitespace-nowrap"
+                          className="rounded-lg border border-white/15 bg-[#1C1A1E] px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#FF5533] whitespace-nowrap"
                         >
                           {p.authorizationStatus === 'requires_authorization' ? 'Autoriser' : 'Révoquer'}
                         </button>
@@ -745,7 +870,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                           className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
                             p.enabled
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                              : 'bg-white/5 text-zinc-400 border border-white/15'
+                              : 'bg-[#1C1A1E] text-zinc-400 border border-white/15'
                           }`}
                         >
                           {p.enabled ? 'Actif' : 'Inactif'}
@@ -770,15 +895,17 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
         </div>
       ) : activeTab === 'adapters' ? (
         <div className="mt-6 space-y-5">
-          <div className="rounded-xl border border-amber-500/25 bg-[#121217] p-5">
+          <div className="rounded-xl border border-[#FF5533]/25 bg-[#131214] p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-white">Architecture par Adaptateurs Modulaires</h2>
+                <h2 className="font-display text-base font-bold text-[#F4EFE6]">
+                  Architecture par Adaptateurs Modulaires
+                </h2>
                 <p className="mt-1 text-xs text-zinc-400">
                   Regroupe les extensions par adaptateur (MovieBox, Vidking, Anime, Stremio, Web Embed). Aucun domaine externe n’est considéré comme vérifié sans preuve HTTP/API réelle, et une panne externe reste isolée du catalogue principal.
                 </p>
               </div>
-              <span className="rounded-lg border border-white/10 bg-[#09090B] px-3 py-1.5 font-mono-nums text-xs text-amber-300">
+              <span className="rounded-lg border border-white/10 bg-[#09090B] px-3 py-1.5 font-mono-nums text-xs text-[#FF6F52]">
                 Base MovieBox : {movieBoxBaseUrl || 'API locale KORA (/api/*)'}
               </span>
             </div>
@@ -792,15 +919,15 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                 fam.metrics.verificationStatus === 'verified'
                   ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                   : fam.metrics.verificationStatus === 'partial'
-                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                    : 'border-white/15 bg-white/5 text-zinc-400';
+                    ? 'border-[#F5A623]/40 bg-[#F5A623]/10 text-[#F5A623]'
+                    : 'border-white/15 bg-[#1C1A1E] text-zinc-400';
 
               return (
-                <div key={fam.id} className="rounded-xl border border-white/10 bg-[#121217] p-5">
+                <div key={fam.id} className="rounded-xl border border-white/10 bg-[#131214] p-5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <h3 className="text-base font-bold text-white">{fam.name}</h3>
+                        <h3 className="font-display text-base font-bold text-[#F4EFE6]">{fam.name}</h3>
                         <span className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${statusBadge}`}>
                           {fam.metrics.verificationStatus === 'verified'
                             ? 'Vérifié'
@@ -821,7 +948,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                         <span>Dépôt : {fam.repositoryRef}</span>
                         <span>
                           Taux de réussite :{' '}
-                          <strong className={fam.metrics.successRate >= 50 ? 'text-emerald-400' : 'text-amber-300'}>
+                          <strong className={fam.metrics.successRate >= 50 ? 'text-emerald-400' : 'text-[#F5A623]'}>
                             {fam.metrics.successRate}%
                           </strong>
                         </span>
@@ -837,7 +964,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                         type="button"
                         onClick={() => handleTestAdapter(fam.id)}
                         disabled={testingAdapterId === fam.id}
-                        className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                        className="flex items-center gap-1.5 rounded-lg border border-[#FF5533]/40 bg-[#FF5533]/10 px-3 py-1.5 text-xs font-medium text-[#FF6F52] hover:bg-[#FF5533]/20 disabled:opacity-50"
                       >
                         <RefreshCw className={`h-3.5 w-3.5 ${testingAdapterId === fam.id ? 'animate-spin' : ''}`} />
                         <span>{testingAdapterId === fam.id ? 'Vérification...' : 'Vérifier les liens'}</span>
@@ -849,7 +976,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
                           fam.enabled
                             ? 'border border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
-                            : 'border border-white/15 bg-white/5 text-zinc-400'
+                            : 'border border-white/15 bg-[#1C1A1E] text-zinc-400'
                         }`}
                       >
                         {fam.enabled ? 'Actif' : 'Inactif'}
@@ -858,7 +985,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                       <button
                         type="button"
                         onClick={() => setExpandedAdapterId(isExpanded ? null : fam.id)}
-                        className="flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs text-zinc-300 hover:text-white"
+                        className="flex items-center gap-1 rounded-lg border border-white/15 bg-[#1C1A1E] px-2.5 py-1.5 text-xs text-zinc-300 hover:text-[#F4EFE6]"
                       >
                         <span>Routes ({fam.endpoints.length})</span>
                         <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
@@ -870,16 +997,16 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                   {fam.id === 'moviebox' && isExpanded && (
                     <div className="mt-4 rounded-xl border border-white/10 bg-[#09090B] p-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#FF6F52]">
                           <Globe className="h-4 w-4" />
-                          <span>Découverte de miroirs & changement dynamique d’URL de base</span>
+                          <span>Découverte de miroirs &amp; changement dynamique d’URL de base</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handleDiscoverMovieBoxMirrors(false)}
                             disabled={discoveringMirrors}
-                            className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-400/50 disabled:opacity-50"
+                            className="rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#FF5533] disabled:opacity-50"
                           >
                             {discoveringMirrors ? 'Analyse...' : 'Découvrir miroirs'}
                           </button>
@@ -887,7 +1014,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                             type="button"
                             onClick={() => handleDiscoverMovieBoxMirrors(true)}
                             disabled={discoveringMirrors}
-                            className="rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 disabled:opacity-50"
+                            className="rounded-lg bg-[#FF5533] px-3 py-1.5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-50"
                           >
                             Auto-sélectionner le meilleur
                           </button>
@@ -900,7 +1027,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                           value={customMirrorInput}
                           onChange={(e) => setCustomMirrorInput(e.target.value)}
                           placeholder="Ajouter une URL miroir MovieBox (https://...)"
-                          className="min-w-[240px] flex-1 rounded-lg border border-white/15 bg-[#121217] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                          className="min-w-[240px] flex-1 rounded-lg border border-white/15 bg-[#131214] px-3 py-1.5 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
                         />
                         <button
                           type="button"
@@ -909,14 +1036,14 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                               void handleSwitchMovieBoxBaseUrl(customMirrorInput.trim());
                             }
                           }}
-                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-400/50"
+                          className="rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#FF5533]"
                         >
                           Utiliser cette base
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleSwitchMovieBoxBaseUrl('')}
-                          className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white"
+                          className="rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-[#F4EFE6]"
                         >
                           API locale KORA
                         </button>
@@ -929,10 +1056,10 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                             return (
                               <div
                                 key={m.url || 'local'}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#121217] px-3 py-2 text-xs"
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#131214] px-3 py-2 text-xs"
                               >
                                 <div className="min-w-0">
-                                  <span className="font-mono-nums font-semibold text-zinc-100">
+                                  <span className="font-mono-nums font-semibold text-[#F4EFE6]">
                                     {m.url || 'API locale KORA (/api/*)'}
                                   </span>
                                   <span className="ml-2 text-zinc-400">
@@ -950,7 +1077,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                                   className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
                                     isCurrent
                                       ? 'bg-emerald-500/20 text-emerald-300'
-                                      : 'border border-white/15 bg-white/5 text-zinc-200 hover:border-amber-400'
+                                      : 'border border-white/15 bg-[#1C1A1E] text-zinc-200 hover:border-[#FF5533]'
                                   }`}
                                 >
                                   {isCurrent ? 'Base active' : 'Basculer'}
@@ -990,7 +1117,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                                     ep.verified
                                       ? 'text-emerald-400'
                                       : ep.status === 'degraded'
-                                        ? 'text-amber-300'
+                                        ? 'text-[#F5A623]'
                                         : 'text-zinc-500'
                                   }
                                 >
@@ -1019,9 +1146,11 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
         </div>
       ) : activeTab === 'registry' ? (
         <div className="mt-6 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#14E3A2]/25 bg-[#121217] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#FF5533]/25 bg-[#131214] p-5">
             <div className="max-w-2xl">
-              <h2 className="text-base font-bold text-white">Registre Unifié & Connecteurs KORA</h2>
+              <h2 className="font-display text-base font-bold text-[#F4EFE6]">
+                Registre Unifié &amp; Connecteurs KORA
+              </h2>
               <p className="mt-1 text-xs leading-relaxed text-zinc-300">
                 {researchRegistry?.policyNotice ||
                   'Connecteurs actifs : Internet Archive, MangaDex, AniList, Kitsu, Jikan, TMDB et adaptateurs modulaires MovieBox/Stremio.'}
@@ -1051,7 +1180,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                     setWiringAll(false);
                   }
                 }}
-                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg bg-[#14E3A2] px-4 py-2 text-xs font-bold text-[#090A0D] disabled:opacity-50 whitespace-nowrap"
+                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg bg-[#FF5533] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] disabled:opacity-50 whitespace-nowrap"
               >
                 <Layers className="h-3.5 w-3.5" />
                 <span>{wiringAll ? 'Branchement...' : 'Tout brancher'}</span>
@@ -1078,7 +1207,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                     setProbingRegistry(false);
                   }
                 }}
-                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-100 hover:border-[#14E3A2] disabled:opacity-50 whitespace-nowrap"
+                className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-[#1C1A1E] px-4 py-2 text-xs font-semibold text-[#F4EFE6] hover:border-[#FF5533] disabled:opacity-50 whitespace-nowrap"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${probingRegistry ? 'animate-spin' : ''}`} />
                 <span>{probingRegistry ? 'Vérification...' : 'Vérifier les API'}</span>
@@ -1086,15 +1215,17 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
             </div>
           </div>
 
-          {/* Section 9: Integration Ranking */}
-          <div className="rounded-xl border border-white/10 bg-[#121217] p-5">
-            <h3 className="text-sm font-bold text-white">Classement recommandé pour intégration dans KORA</h3>
+          {/* Integration Ranking */}
+          <div className="rounded-xl border border-white/10 bg-[#131214] p-5">
+            <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
+              Classement recommandé pour intégration dans KORA
+            </h3>
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               {(researchRegistry?.ranking ?? []).map((rank) => (
                 <div key={rank.source} className="rounded-lg border border-white/10 bg-[#09090B] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-white">{rank.source}</span>
-                    <span className="text-[11px] font-medium text-[#14E3A2]">{rank.statusLabel}</span>
+                    <span className="text-sm font-bold text-[#F4EFE6]">{rank.source}</span>
+                    <span className="text-[11px] font-medium text-[#FF6F52]">{rank.statusLabel}</span>
                   </div>
                   <p className="mt-1 text-xs text-zinc-400">{rank.intendedUse}</p>
                   <p className="mt-1 text-[11px] text-zinc-500">{rank.category}</p>
@@ -1112,7 +1243,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                 value={registrySearch}
                 onChange={(e) => setRegistrySearch(e.target.value)}
                 placeholder="Filtrer une source, API ou dépôt..."
-                className="h-9 w-full rounded-lg border border-white/15 bg-[#09090B] pr-3 pl-9 text-xs text-white placeholder-zinc-500 focus:border-[#14E3A2] focus:outline-none"
+                className="h-9 w-full rounded-lg border border-white/15 bg-[#09090B] pr-3 pl-9 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
               />
             </div>
 
@@ -1139,8 +1270,8 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                   onClick={() => setRegistrySection(sec.id as typeof registrySection)}
                   className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                     registrySection === sec.id
-                      ? 'bg-[#14E3A2] font-bold text-[#090A0D]'
-                      : 'border border-white/10 bg-[#121217] text-zinc-300 hover:text-white'
+                      ? 'bg-[#FF5533] font-bold text-[#09090B]'
+                      : 'border border-white/10 bg-[#131214] text-zinc-300 hover:text-[#F4EFE6]'
                   }`}
                 >
                   {sec.label}
@@ -1150,7 +1281,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
           </div>
 
           {/* Registry Entries Table */}
-          <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#121217]">
+          <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#131214]">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-white/10 text-zinc-400">
                 <tr>
@@ -1181,15 +1312,15 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                     entry.status === 'active_in_kora' || isWired
                       ? 'text-emerald-400'
                       : entry.status === 'catalog_api_ready'
-                        ? 'text-[#14E3A2]'
+                        ? 'text-[#FF6F52]'
                         : entry.status === 'github_reference' || entry.status === 'technical_doc'
                           ? 'text-zinc-300'
-                          : 'text-amber-300';
+                          : 'text-[#F5A623]';
 
                   return (
                     <tr key={entry.id} className="hover:bg-white/[0.02]">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-zinc-100">{entry.name}</div>
+                        <div className="font-semibold text-[#F4EFE6]">{entry.name}</div>
                         <div className="mt-0.5 max-w-xs truncate text-zinc-500">{entry.notes}</div>
                       </td>
                       <td className="px-4 py-3 text-zinc-300 whitespace-nowrap">{entry.sectionLabel}</td>
@@ -1209,7 +1340,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                       </td>
                       <td className="px-4 py-3 text-right">
                         {entry.status === 'service_identifier_only' ? (
-                          <span className="text-[11px] font-medium text-amber-300 whitespace-nowrap">À résoudre</span>
+                          <span className="text-[11px] font-medium text-[#F5A623] whitespace-nowrap">À résoudre</span>
                         ) : entry.status === 'unverified_research' ? (
                           <span className="text-[11px] text-zinc-500 whitespace-nowrap">Audit uniquement</span>
                         ) : entry.url ? (
@@ -1236,7 +1367,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                             className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                               isWired
                                 ? 'bg-emerald-500/20 text-emerald-300'
-                                : 'border border-[#14E3A2]/40 bg-[#14E3A2]/10 text-[#14E3A2] hover:bg-[#14E3A2]/20'
+                                : 'border border-[#FF5533]/40 bg-[#FF5533]/10 text-[#FF6F52] hover:bg-[#FF5533]/20'
                             }`}
                           >
                             {isWired ? 'Branché' : wiringId === entry.id ? '...' : 'Brancher'}
@@ -1257,10 +1388,10 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
           {players.map((pl) => {
             const pCheck = verifyReport?.playersCheck.find((c) => c.id === pl.id);
             return (
-              <div key={pl.id} className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#121217] p-5">
+              <div key={pl.id} className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#131214] p-5">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-white">
+                    <h3 className="font-display text-base font-bold text-[#F4EFE6]">
                       {pl.codename} <span className="text-xs font-normal text-zinc-400">({pl.engine})</span>
                     </h3>
                     <span
@@ -1294,7 +1425,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                         setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Action impossible.' });
                       }
                     }}
-                    className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-400/50"
+                    className="rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-[#FF5533]"
                   >
                     {pl.enabled ? 'Désactiver' : 'Activer'}
                   </button>
@@ -1308,10 +1439,10 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
           {apiKeys.map((k) => (
             <div
               key={k.keyName}
-              className="flex flex-col justify-between gap-4 rounded-xl border border-white/10 bg-[#121217] p-5 sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-4 rounded-xl border border-white/10 bg-[#131214] p-5 sm:flex-row sm:items-center"
             >
               <div>
-                <h3 className="text-sm font-semibold text-white">{k.label}</h3>
+                <h3 className="font-display text-sm font-semibold text-[#F4EFE6]">{k.label}</h3>
                 <p className="mt-1 text-xs text-zinc-400 font-mono-nums">
                   {k.configured
                     ? `Configurée (${k.source === 'env' ? 'Variable serveur' : 'Coffre chiffré'}) · ${k.masked}`
@@ -1324,12 +1455,12 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                   value={keyInputs[k.keyName] ?? ''}
                   onChange={(e) => setKeyInputs((prev) => ({ ...prev, [k.keyName]: e.target.value }))}
                   placeholder="Nouvelle clé API..."
-                  className="w-56 rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                  className="w-56 rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => handleSaveApiKey(k.keyName)}
-                  className="rounded-lg bg-[#14E3A2] px-4 py-2 text-xs font-bold text-[#090A0D] whitespace-nowrap"
+                  className="rounded-lg bg-[#FF5533] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] whitespace-nowrap"
                 >
                   Enregistrer
                 </button>
@@ -1339,20 +1470,22 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
         </div>
       ) : activeTab === 'requests' ? (
         <div className="mt-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#14E3A2]/25 bg-[#121217] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FF5533]/25 bg-[#131214] p-5">
             <div>
-              <h2 className="text-base font-bold text-white">Suggestions des utilisateurs ({requests.length})</h2>
+              <h2 className="font-display text-base font-bold text-[#F4EFE6]">
+                Suggestions des utilisateurs ({requests.length})
+              </h2>
               <p className="mt-1 text-xs text-zinc-400">
                 Demandes d’ajout de films, séries ou animes VF/VOSTFR soumises depuis la recherche et les fiches média.
               </p>
             </div>
-            <span className="font-mono-nums text-xs text-[#14E3A2]">
+            <span className="font-mono-nums text-xs text-[#FF6F52]">
               {requests.filter((r) => r.status === 'pending').length} en attente
             </span>
           </div>
 
           {requests.length === 0 ? (
-            <div className="rounded-xl border border-white/10 bg-[#121217] p-10 text-center text-xs text-zinc-400">
+            <div className="rounded-xl border border-white/10 bg-[#131214] p-10 text-center text-xs text-zinc-400">
               Aucune suggestion soumise pour le moment.
             </div>
           ) : (
@@ -1360,18 +1493,18 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               {requests.map((req) => (
                 <div
                   key={req.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#121217] p-4"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#131214] p-4"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-white">{req.title}</span>
-                      <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-300">
+                      <span className="font-display text-sm font-bold text-[#F4EFE6]">{req.title}</span>
+                      <span className="rounded bg-[#1C1A1E] px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-300">
                         {req.category}
                       </span>
                       <span
                         className={`rounded px-2 py-0.5 text-[10px] font-bold ${
                           req.status === 'pending'
-                            ? 'bg-amber-500/20 text-amber-300'
+                            ? 'bg-[#F5A623]/20 text-[#F5A623]'
                             : req.status === 'fulfilled'
                               ? 'bg-emerald-500/20 text-emerald-300'
                               : 'bg-red-500/20 text-red-300'
@@ -1398,7 +1531,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                     <button
                       type="button"
                       onClick={() => handlePrefillStreamFromRequest(req)}
-                      className="rounded-lg bg-[#14E3A2] px-3 py-1.5 text-xs font-bold text-[#090A0D] whitespace-nowrap"
+                      className="rounded-lg bg-[#FF5533] px-3 py-1.5 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] whitespace-nowrap"
                     >
                       Ajouter flux
                     </button>
@@ -1415,7 +1548,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                       <button
                         type="button"
                         onClick={() => void handleUpdateRequestStatus(req.id, 'rejected')}
-                        className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-red-500/50 hover:text-red-300 whitespace-nowrap"
+                        className="rounded-lg border border-white/15 bg-[#1C1A1E] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:border-red-500/50 hover:text-red-300 whitespace-nowrap"
                       >
                         Rejeter
                       </button>
@@ -1430,7 +1563,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
         <div className="mt-6 space-y-6">
           <form
             onSubmit={handleAddStream}
-            className="grid gap-3 rounded-xl border border-white/10 bg-[#121217] p-5 md:grid-cols-6"
+            className="grid gap-3 rounded-xl border border-white/10 bg-[#131214] p-5 md:grid-cols-6"
           >
             <input
               type="text"
@@ -1438,7 +1571,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               value={streamMediaId}
               onChange={(e) => setStreamMediaId(e.target.value)}
               placeholder="ID média (ex: open:sintel)"
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
             />
             <input
               type="text"
@@ -1446,7 +1579,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               value={streamTitle}
               onChange={(e) => setStreamTitle(e.target.value)}
               placeholder="Titre"
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
             />
             <input
               type="url"
@@ -1454,7 +1587,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               value={streamUrl}
               onChange={(e) => setStreamUrl(e.target.value)}
               placeholder="URL HLS (.m3u8) ou MP4 autorisée"
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none md:col-span-2"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none md:col-span-2"
             />
             <input
               type="text"
@@ -1462,14 +1595,14 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               value={streamLicense}
               onChange={(e) => setStreamLicense(e.target.value)}
               placeholder="Licence / Diffuseur"
-              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+              className="rounded-lg border border-white/15 bg-[#09090B] px-3 py-2 text-xs text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
             />
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={streamCategory}
                 onChange={(e) => setStreamCategory(e.target.value as 'movies' | 'series' | 'anime')}
                 aria-label="Catégorie"
-                className="rounded-lg border border-white/15 bg-[#09090B] px-2 py-2 text-xs text-white"
+                className="rounded-lg border border-white/15 bg-[#09090B] px-2 py-2 text-xs text-[#F4EFE6]"
               >
                 <option value="movies">Films</option>
                 <option value="series">Séries</option>
@@ -1478,7 +1611,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               <select
                 value={streamType}
                 onChange={(e) => setStreamType(e.target.value as 'hls' | 'mp4')}
-                className="rounded-lg border border-white/15 bg-[#09090B] px-2 py-2 text-xs text-white"
+                className="rounded-lg border border-white/15 bg-[#09090B] px-2 py-2 text-xs text-[#F4EFE6]"
               >
                 <option value="hls">HLS</option>
                 <option value="mp4">MP4</option>
@@ -1488,11 +1621,11 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                 value={streamExpiresAt}
                 onChange={(e) => setStreamExpiresAt(e.target.value)}
                 title="Expiration licence (optionnel)"
-                className="w-28 rounded-lg border border-white/15 bg-[#09090B] px-2 py-2 text-xs text-zinc-200 focus:border-amber-400 focus:outline-none"
+                className="w-28 rounded-lg border border-white/15 bg-[#09090B] px-2 py-2 text-xs text-zinc-200 focus:border-[#FF5533] focus:outline-none"
               />
               <button
                 type="submit"
-                className="flex-1 rounded-lg bg-[#14E3A2] px-3 py-2 text-xs font-bold text-[#090A0D] whitespace-nowrap"
+                className="flex-1 rounded-lg bg-[#FF5533] px-3 py-2 text-xs font-bold text-[#09090B] hover:bg-[#FF6B4D] whitespace-nowrap"
               >
                 Ajouter flux
               </button>
@@ -1500,8 +1633,10 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
           </form>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-white/10 bg-[#121217] p-5">
-              <h3 className="text-sm font-semibold text-white">Flux vidéo autorisés ({streams.length})</h3>
+            <div className="rounded-xl border border-white/10 bg-[#131214] p-5">
+              <h3 className="font-display text-sm font-semibold text-[#F4EFE6]">
+                Flux vidéo autorisés ({streams.length})
+              </h3>
               <div className="mt-3 space-y-2.5">
                 {streams.map((s) => {
                   const check = verifyReport?.streamsCheck.find((c) => c.id === s.id);
@@ -1511,7 +1646,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                       className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#09090B] px-3.5 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-zinc-100">
+                        <p className="truncate font-semibold text-[#F4EFE6]">
                           {s.title} · {s.quality} ({s.player_type.toUpperCase()})
                         </p>
                         <p className="truncate text-zinc-400">
@@ -1537,8 +1672,10 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#121217] p-5">
-              <h3 className="text-sm font-semibold text-white">Architecture & Points d’API KORA</h3>
+            <div className="rounded-xl border border-white/10 bg-[#131214] p-5">
+              <h3 className="font-display text-sm font-semibold text-[#F4EFE6]">
+                Architecture &amp; Points d’API KORA
+              </h3>
               <p className="mt-1 text-xs text-zinc-400">
                 Endpoints actifs sur ce serveur KORA : /api/homepage, /api/trending, /api/search/:query, /api/info/:movieId, /api/sources/:movieId, /api/download/:encodedVideoUrl, /api/recommendations/:userId, /api/history/:userId.
               </p>
@@ -1553,7 +1690,7 @@ export function AdminConsole({ user, onRequireAdminAuth }: AdminConsoleProps) {
                     return (
                       <li key={m} className="flex items-center justify-between rounded-lg bg-[#09090B] px-3 py-2">
                         <span>{m}</span>
-                        <span className={check?.reachable ? 'text-emerald-400' : 'text-amber-400'}>
+                        <span className={check?.reachable ? 'text-emerald-400' : 'text-[#F5A623]'}>
                           {check ? (check.reachable ? `HTTP ${check.status} (${check.latencyMs}ms)` : 'Hors ligne') : 'Vérification requise'}
                         </span>
                       </li>

@@ -36,13 +36,14 @@ export function ShortTvView({ items, onSelect, onDownload }: ShortTvViewProps) {
     <section className="mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-7">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <h1 className="text-lg font-bold text-white sm:text-2xl">TV courte · Formats Rapides</h1>
+          <h1 className="font-display text-lg font-bold text-[#F4EFE6] sm:text-2xl">
+            TV courte · Formats Rapides
+          </h1>
           <p className="mt-0.5 text-xs text-zinc-400">
             Courts métrages, épisodes courts et animations directes en streaming et téléchargement KORA.
           </p>
         </div>
 
-        {/* Filter buttons matching frame 00:40: Dernière | Le plus populaire | Toute */}
         <div className="flex items-center gap-2">
           {[
             { id: 'latest', label: 'Dernière' },
@@ -55,10 +56,10 @@ export function ShortTvView({ items, onSelect, onDownload }: ShortTvViewProps) {
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id as ShortFilter)}
-                className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`min-h-[38px] shrink-0 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#14E3A2] text-[#090A0D]'
-                    : 'border border-white/10 bg-[#16181F] text-zinc-300 hover:text-white'
+                    ? 'bg-[#FF5533] text-[#09090B]'
+                    : 'border border-white/10 bg-[#131214] text-zinc-300 hover:text-[#F4EFE6]'
                 }`}
               >
                 {tab.label}
@@ -69,19 +70,19 @@ export function ShortTvView({ items, onSelect, onDownload }: ShortTvViewProps) {
       </div>
 
       {shortReels.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-white/10 bg-[#16181F] p-8 text-center text-sm text-zinc-400">
+        <div className="mt-6 rounded-xl border border-white/10 bg-[#131214] p-8 text-center text-sm text-zinc-400">
           Aucun format court disponible pour le moment.
         </div>
       ) : (
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 lg:gap-4">
           {shortReels.map((item) => (
             <article key={`short-${item.id}`} className="group flex flex-col">
-              <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#16181F]">
+              <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-white/10 bg-[#131214] transition-colors group-hover:border-[#FF5533]/55">
                 <button
                   type="button"
                   onClick={() => onSelect(item)}
                   aria-label={`Lire ${item.title}`}
-                  className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14E3A2]"
+                  className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5533]"
                 >
                   <ResilientImage
                     src={item.poster || item.backdrop}
@@ -92,17 +93,16 @@ export function ShortTvView({ items, onSelect, onDownload }: ShortTvViewProps) {
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/20" />
                 </button>
 
-                <span className="pointer-events-none absolute top-0 right-0 rounded-bl-lg bg-black/70 px-2 py-0.5 text-[10px] font-medium text-zinc-100 font-mono-nums">
+                <span className="pointer-events-none absolute top-0 right-0 rounded-bl-lg border-b border-l border-white/10 bg-[#09090B]/85 px-2 py-0.5 text-[10px] font-medium text-[#F4EFE6] font-mono-nums">
                   {item.durationMinutes ? `${item.durationMinutes} min` : 'HD'}
                 </span>
 
-                {/* Bottom play + download circular mint buttons matching frame 00:40 */}
                 <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onSelect(item)}
                     aria-label={`Lecture directe ${item.title}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-[#14E3A2] text-[#090A0D] shadow-lg transition-transform hover:scale-105"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FF5533] text-[#09090B] shadow-lg transition-transform hover:scale-105"
                   >
                     <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                   </button>
@@ -115,7 +115,7 @@ export function ShortTvView({ items, onSelect, onDownload }: ShortTvViewProps) {
                         onDownload(item);
                       }}
                       aria-label={`Télécharger ${item.title}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/65 text-[#14E3A2] backdrop-blur-sm hover:border-[#14E3A2]"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-[#09090B]/75 text-[#FF6F52] backdrop-blur-sm hover:border-[#FF5533]"
                     >
                       <Download className="h-3.5 w-3.5" />
                     </button>
@@ -126,7 +126,7 @@ export function ShortTvView({ items, onSelect, onDownload }: ShortTvViewProps) {
               <button
                 type="button"
                 onClick={() => onSelect(item)}
-                className="mt-2 line-clamp-1 text-left text-xs font-semibold text-zinc-100 hover:text-[#14E3A2] sm:text-sm"
+                className="mt-2 line-clamp-1 text-left font-display text-xs font-semibold text-[#F4EFE6] hover:text-[#FF6F52] sm:text-sm"
               >
                 {item.title}
               </button>

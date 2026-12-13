@@ -88,23 +88,23 @@ export function AuthModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-white/15 bg-[#16181F] p-6 shadow-2xl"
+        className="w-full max-w-md rounded-2xl border border-white/15 bg-[#131214] p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-xl font-bold text-white">Compte KORA</h2>
+          <h2 className="font-display text-xl font-bold text-[#F4EFE6]">Compte KORA</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#1C1A1E] text-zinc-300 hover:text-[#F4EFE6]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Mode Switch */}
-        <div className="mt-4 flex flex-wrap gap-1 rounded-xl border border-white/10 bg-[#0D0E12] p-1">
+        <div className="mt-4 flex flex-wrap gap-1 rounded-xl border border-white/10 bg-[#09090B] p-1">
           <button
             type="button"
             onClick={() => {
@@ -112,7 +112,7 @@ export function AuthModal({
               setError(null);
             }}
             className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
-              tab === 'login' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+              tab === 'login' ? 'bg-[#1C1A1E] text-[#F4EFE6]' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Connexion
@@ -124,7 +124,7 @@ export function AuthModal({
               setError(null);
             }}
             className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
-              tab === 'register' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:text-zinc-200'
+              tab === 'register' ? 'bg-[#1C1A1E] text-[#F4EFE6]' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Créer un compte
@@ -137,7 +137,7 @@ export function AuthModal({
                 setError(null);
               }}
               className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
-                tab === 'claim_admin' ? 'bg-[#14E3A2] text-[#090A0D]' : 'text-[#14E3A2] hover:opacity-85'
+                tab === 'claim_admin' ? 'bg-[#FF5533] text-[#09090B]' : 'text-[#FF6F52] hover:opacity-85'
               }`}
             >
               Config. Admin
@@ -151,7 +151,7 @@ export function AuthModal({
                 setError(null);
               }}
               className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
-                tab === 'admin_passcode' ? 'bg-[#14E3A2] text-[#090A0D]' : 'text-[#14E3A2] hover:opacity-85'
+                tab === 'admin_passcode' ? 'bg-[#FF5533] text-[#09090B]' : 'text-[#FF6F52] hover:opacity-85'
               }`}
             >
               Code Admin
@@ -160,8 +160,8 @@ export function AuthModal({
         </div>
 
         {tab === 'claim_admin' && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#14E3A2]/30 bg-[#14E3A2]/10 p-3 text-xs text-[#A5F6DA]">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#14E3A2]" aria-hidden="true" />
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#FF5533]/35 bg-[#FF5533]/10 p-3 text-xs text-[#F4EFE6]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6F52]" aria-hidden="true" />
             <span>
               Première configuration : créez le compte administrateur initial pour gérer les fournisseurs, lecteurs et clés API de KORA. Cette étape est verrouillée dès création.
             </span>
@@ -178,7 +178,7 @@ export function AuthModal({
                 value={adminPasscode}
                 onChange={(e) => setAdminPasscode(e.target.value)}
                 placeholder="Saisir le code configuré côté serveur"
-                className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
               />
             </div>
           ) : (
@@ -192,7 +192,7 @@ export function AuthModal({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Ex : Awa Ouédraogo"
-                    className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                    className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
                   />
                 </div>
               )}
@@ -205,7 +205,7 @@ export function AuthModal({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nom@exemple.com"
-                  className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                  className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
                 />
               </div>
 
@@ -220,7 +220,7 @@ export function AuthModal({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none"
+                  className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#09090B] px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder-zinc-500 focus:border-[#FF5533] focus:outline-none"
                 />
               </div>
             </>
@@ -231,7 +231,7 @@ export function AuthModal({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-full bg-[#14E3A2] px-4 py-2.5 text-sm font-bold text-[#090A0D] transition-opacity hover:opacity-95 disabled:opacity-50"
+            className="w-full rounded-lg bg-[#FF5533] px-4 py-2.5 text-sm font-bold text-[#09090B] transition-colors hover:bg-[#FF6B4D] disabled:opacity-50"
           >
             {submitting
               ? 'Validation...'
@@ -256,7 +256,7 @@ export function AuthModal({
                 onContinueWithoutAccount();
                 onClose();
               }}
-              className="mt-2 w-full rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-zinc-200 transition-colors hover:border-[#14E3A2]/50 hover:text-white"
+              className="mt-2 w-full rounded-lg border border-white/15 bg-[#1C1A1E] px-4 py-2.5 text-sm font-medium text-zinc-200 transition-colors hover:border-[#FF5533]/50 hover:text-[#F4EFE6]"
             >
               Continuer sans compte
             </button>
