@@ -1,0 +1,6 @@
+{
+  "name": "KORA — Plateforme de Streaming Unifiée",
+  "description": "Plateforme de streaming moderne tout-en-un pour découvrir et regarder des films, séries, animés et football avec lecteurs modulaires, sous-titres et console d'administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
